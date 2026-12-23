@@ -29,10 +29,10 @@ reportes y los indicadores. La API es siempre la fuente de verdad.
 | `TRUST_PROXY` | Número de proxies inversos delante de la API (1 con IIS/nginx). Necesario para registrar la IP real en la auditoría y para el límite de intentos |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Conexión MySQL |
 | `DB_TIMEZONE` | Zona horaria de las fechas (`-05:00`) |
-| `AUTH_MODE` | `local` (usuarios del aplicativo) o `workcolbeef` (token emitido por WorkColbeef) |
-| `JWT_SECRET` | Secreto de firma de sesiones (modo local). Obligatorio en producción; use 32 caracteres aleatorios o más |
+| `JWT_SECRET` | Secreto de firma de sesiones. Obligatorio en producción; use 32 caracteres aleatorios o más |
 | `JWT_EXPIRES_IN` | Vigencia máxima del token (`12h`). La inactividad de 30 min se controla además en el navegador |
-| `WORKCOLBEEF_*` | Solo modo `workcolbeef`: secreto, emisor y claim que identifica al usuario |
+| `WORKCOLBEEF_SSO_*`, `WORKCOLBEEF_BASE_URL` | Ingreso desde el portal WorkColbeef (sección 11) |
+| `WORKCOLBEEF_PROVISIONING_SECRET` | Secreto HMAC con el que el portal crea, cambia y desactiva usuarios (sección 11) |
 | `ADMIN_USUARIO`, `ADMIN_NOMBRE`, `ADMIN_PASSWORD` | Usuario que crea `npm run db:seed` |
 
 ## 3. Instalación en producción
@@ -197,3 +197,41 @@ vigencia por fecha:
 - límites de diferencia por bovino y por pesaje.
 
 Cambiar un valor recalcula los días desde su fecha de vigencia; los anteriores conservan el valor que tenían.
+
+## 11. Integración con WorkColbeef
+
+En el portal, la tarjeta **Báscula › Control Diario** (aplicación `bascula-control-diario`, módulo `bascula`) abre el
+aplicativo con la sesión ya iniciada. El inicio de sesión local sigue disponible como respaldo.
+
+**Ingreso (SSO).** El portal redirige a `/auth/sso/workcolbeef?sso_code=…`, un código de un solo uso que vence en 60 s.
+La página `EntradaWorkColbeefPage` envía el código a `POST /api/auth/sso/workcolbeef`. La API lo canjea con
+`POST {WORKCOLBEEF_BASE_URL}/api/sso/exchange` (encabezados `X-SSO-Client-Id` y `X-SSO-Client-Secret`) y recibe
+`{ active, sub, username, name, email }`. Luego ubica al usuario local por `usuarios.external_id = sub`. Si aún no está
+vinculado, lo busca por una coincidencia única de `usuario` con el usuario o el correo del portal y guarda el vínculo.
+El ingreso no crea usuarios. Después emite la misma sesión JWT del inicio local y abre `/cierre/<hoy>`.
+
+**Aprovisionamiento.** Al asignar, cambiar o quitar el acceso en Configuración › Usuarios del portal, este llama a
+`POST /api/internal/workcolbeef/users/sync` con:
+
+- el cuerpo `{ workcolbeef_user_id, username, name, email, role, permissions: {}, active }`;
+- la firma `X-WorkColbeef-Signature` = HMAC-SHA256 en hexadecimal de `"<X-WorkColbeef-Timestamp>.<cuerpo>"`, con
+  `WORKCOLBEEF_PROVISIONING_SECRET` y una tolerancia de 5 minutos.
+
+`role` debe ser un `roles.codigo` existente (`OPERADOR`, `SUPERVISOR`, `ADMIN`), y los permisos salen de la matriz de
+roles de esta aplicación. Los usuarios creados así no tienen contraseña local (`password_hash` NULL). Cambiar el rol o
+desactivar al usuario incrementa `token_version` y cierra sus sesiones abiertas. La respuesta es
+`{ ok, local_user_id, role, active }`, o `{ error }` con 401 (firma), 409 (identidad en conflicto) o 422 (datos o rol).
+
+**Alta en el portal** (`SuiteColbeef\laravel`):
+
+1. Migración `2026_12_23_000001_enable_bascula_control_diario_sso.php`: crea la aplicación y concede el acceso inicial.
+2. `config/workcolbeef_provisioning.php`: entrada `bascula-control-diario` (prefijo `BASCULA`), con
+   `BASCULA_PROVISIONING_SECRET` igual a `WORKCOLBEEF_PROVISIONING_SECRET`.
+3. `php artisan portal:sso-client bascula-control-diario bascula-control-diario http://192.168.20.205:8020 --name="Báscula - Control Diario"`
+   entrega el secreto una sola vez; va en `WORKCOLBEEF_SSO_CLIENT_SECRET`. Luego
+   `php artisan portal:sso-client bascula-control-diario --application=bascula-control-diario --activate-only`.
+4. `php artisan portal:reprovision bascula-control-diario --apply --allow-production` sincroniza los accesos.
+
+Para desactivar el ingreso desde el portal sin afectar el inicio local, ponga `WORKCOLBEEF_SSO_ENABLED=false` y
+reinicie la API. Para agregar otro aplicativo al apartado Báscula, cree otra aplicación con `module_slug = bascula` y
+un botón `data-program-id` en la tarjeta `moduleTile--bascula` de `site.html`.

@@ -13,6 +13,8 @@ interface ContextoSesion {
   /** Motivo del último cierre de sesión automático (se muestra en el inicio de sesión). */
   motivoSalida: string | null;
   iniciar(usuario: string, password: string): Promise<void>;
+  /** Abre la sesión con el código de un solo uso que envía WorkColbeef. */
+  iniciarConWorkColbeef(codigo: string): Promise<void>;
   /** Reemplaza la sesión tras cambiar la contraseña (el servidor emite un token nuevo). */
   renovar(token: string, usuario: UsuarioSesion): void;
   salir(motivo?: string): void;
@@ -81,13 +83,22 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     };
   }, [usuario, salir]);
 
-  const iniciar = useCallback(async (u: string, password: string) => {
-    const r = await api<{ token: string; usuario: UsuarioSesion }>('/auth/login', { metodo: 'POST', cuerpo: { usuario: u, password } });
+  const abrir = useCallback((r: { token: string; usuario: UsuarioSesion }) => {
     guardarToken(r.token);
     marcarActividad();
     setMotivoSalida(null);
     setUsuario(r.usuario);
   }, []);
+
+  const iniciar = useCallback(
+    async (u: string, password: string) => abrir(await api('/auth/login', { metodo: 'POST', cuerpo: { usuario: u, password } })),
+    [abrir],
+  );
+
+  const iniciarConWorkColbeef = useCallback(
+    async (codigo: string) => abrir(await api('/auth/sso/workcolbeef', { metodo: 'POST', cuerpo: { code: codigo } })),
+    [abrir],
+  );
 
   const renovar = useCallback((token: string, u: UsuarioSesion) => {
     guardarToken(token);
@@ -96,8 +107,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, []);
 
   const valor = useMemo<ContextoSesion>(
-    () => ({ usuario, cargando, motivoSalida, iniciar, renovar, salir, puede: (p) => !!usuario?.permisos.includes(p) }),
-    [usuario, cargando, motivoSalida, iniciar, renovar, salir],
+    () => ({ usuario, cargando, motivoSalida, iniciar, iniciarConWorkColbeef, renovar, salir, puede: (p) => !!usuario?.permisos.includes(p) }),
+    [usuario, cargando, motivoSalida, iniciar, iniciarConWorkColbeef, renovar, salir],
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

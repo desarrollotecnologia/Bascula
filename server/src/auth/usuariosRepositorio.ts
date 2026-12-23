@@ -7,6 +7,7 @@ export interface FilaUsuario extends RowDataPacket {
   usuario: string;
   nombre: string;
   password_hash: string | null;
+  external_id: string | null;
   rol: string;
   rol_id: number;
   activo: number;
@@ -14,9 +15,9 @@ export interface FilaUsuario extends RowDataPacket {
   debe_cambiar_password: number;
 }
 
-const SELECT_USUARIO = `
-  SELECT u.id, u.usuario, u.nombre, u.password_hash, u.activo, u.rol_id, u.token_version, u.debe_cambiar_password,
-         r.codigo AS rol
+export const SELECT_USUARIO = `
+  SELECT u.id, u.usuario, u.nombre, u.password_hash, u.external_id, u.activo, u.rol_id, u.token_version,
+         u.debe_cambiar_password, r.codigo AS rol
   FROM usuarios u JOIN roles r ON r.id = u.rol_id`;
 
 /** Solo devuelve usuarios activos: un usuario desactivado no puede iniciar sesión ni usar un token vigente. */
@@ -27,7 +28,6 @@ async function buscarUno(condicion: string, valor: unknown): Promise<FilaUsuario
 
 export const buscarPorUsuario = (usuario: string) => buscarUno('u.usuario = ?', usuario.trim().toLowerCase());
 export const buscarPorId = (id: number) => buscarUno('u.id = ?', id);
-export const buscarPorIdExterno = (externo: string) => buscarUno('u.external_id = ?', externo);
 
 export async function aSesion(fila: FilaUsuario): Promise<UsuarioSesion> {
   const permisos = await consultar<RowDataPacket & { permiso_codigo: Permiso }>(

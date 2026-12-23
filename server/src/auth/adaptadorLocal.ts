@@ -3,10 +3,19 @@ import jwt, { type SignOptions } from 'jsonwebtoken';
 import { config } from '../config';
 import { ejecutar } from '../db/pool';
 import type { AdaptadorAuth } from './tipos';
-import { aSesion, buscarPorId, buscarPorUsuario } from './usuariosRepositorio';
+import { aSesion, buscarPorId, buscarPorUsuario, type FilaUsuario } from './usuariosRepositorio';
 
 /** Hash de referencia para que el tiempo de respuesta no revele si el usuario existe. */
 const HASH_FICTICIO = bcrypt.hashSync('usuario-inexistente', 10);
+
+/** Abre la sesión del usuario ya autenticado (por contraseña o desde WorkColbeef). */
+export async function emitirSesion(fila: FilaUsuario) {
+  const token = jwt.sign({ sub: String(fila.id), tv: fila.token_version }, config.auth.jwtSecreto, {
+    expiresIn: config.auth.jwtExpira as SignOptions['expiresIn'],
+  });
+  await ejecutar('UPDATE usuarios SET ultimo_acceso = NOW() WHERE id = ?', [fila.id]);
+  return { token, usuario: await aSesion(fila) };
+}
 
 export const adaptadorLocal: AdaptadorAuth = {
   nombre: 'local',
@@ -15,11 +24,7 @@ export const adaptadorLocal: AdaptadorAuth = {
     const fila = await buscarPorUsuario(usuario);
     const valida = await bcrypt.compare(password, fila?.password_hash ?? HASH_FICTICIO);
     if (!fila?.password_hash || !valida) return null;
-    const token = jwt.sign({ sub: String(fila.id), tv: fila.token_version }, config.auth.jwtSecreto, {
-      expiresIn: config.auth.jwtExpira as SignOptions['expiresIn'],
-    });
-    await ejecutar('UPDATE usuarios SET ultimo_acceso = NOW() WHERE id = ?', [fila.id]);
-    return { token, usuario: await aSesion(fila) };
+    return emitirSesion(fila);
   },
 
   async autenticar(token) {
