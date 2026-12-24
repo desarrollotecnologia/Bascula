@@ -15,7 +15,7 @@ export interface AccesoJornada {
 
 export function useAccesoJornada(detalle: DetalleJornada | undefined): AccesoJornada {
   const { puede } = useSesion();
-  const abierta = !!detalle && detalle.jornada?.estado !== 'CERRADO';
+  const abierta = !!detalle && (detalle.jornada?.estado !== 'CERRADO' || puede(PERMISOS.CIERRE_EDITAR_CONFIRMADO));
   const registrar = abierta && puede(PERMISOS.OPERACION_REGISTRAR);
   const editar = abierta && puede(PERMISOS.OPERACION_EDITAR);
   const novedades = abierta && puede(PERMISOS.NOVEDADES_REGISTRAR);

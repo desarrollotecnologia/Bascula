@@ -6,6 +6,7 @@ const ACCIONES: Record<string, string> = {
   ELIMINAR: 'Eliminó',
   CONFIRMAR: 'Confirmó el cierre',
   REABRIR: 'Reabrió el cierre',
+  CIERRE_AUTOMATICO_PENDIENTE: 'No pudo confirmar automáticamente el cierre (faltan datos)',
   IMPORTAR: 'Importó',
   DESCARGAR: 'Descargó',
   LOGIN: 'Inició sesión',

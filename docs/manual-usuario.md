@@ -17,7 +17,7 @@ reemplaza el libro de Excel «CIERRE DIARIO OPERACION BASCULA CORRALES».
 
 ## 2. Permisos
 
-Cada usuario tiene un rol, y cada rol tiene una combinación de estos 9 permisos independientes. El menú solo muestra
+Cada usuario tiene un rol, y cada rol tiene una combinación de estos 10 permisos independientes. El menú solo muestra
 lo que su rol permite.
 
 | Permiso | Permite |
@@ -27,6 +27,7 @@ lo que su rol permite.
 | Registrar novedades | Registrar novedades de báscula |
 | Confirmar cierre | Confirmar el cierre diario |
 | Reabrir cierres | Reabrir un día confirmado |
+| Editar días confirmados | Corregir los datos de un día confirmado sin reabrirlo (queda en la auditoría) |
 | Consultar indicadores | Pantalla de indicadores |
 | Visualizar historial | Consultar días anteriores, por día, mes, año o rango |
 | Descargar reportes | Los 8 reportes en Excel y PDF |
@@ -47,7 +48,11 @@ puede registrar no puede modificar un valor que ya fue guardado.
 | --- | --- |
 | **Pendiente** | El día no tiene ningún dato registrado |
 | **En proceso** | Tiene datos y todavía se puede modificar |
-| **Confirmado** | El cierre fue revisado y confirmado: queda bloqueado. Para corregirlo hay que reabrirlo |
+| **Confirmado** | El cierre fue revisado y confirmado: queda bloqueado. Para corregirlo hay que reabrirlo, salvo quien tenga «Editar días confirmados» |
+
+Todos los días a las 11:59 p. m. el sistema intenta confirmar el día: llena desde SIRT los campos vacíos que SIRT
+conoce y lo confirma si no falta ningún dato obligatorio. Si falta alguno (por ejemplo, dinero en caja), el día queda
+En proceso y debe confirmarse manualmente.
 
 ## 4. Operación del día
 

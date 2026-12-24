@@ -4,6 +4,13 @@ function requerida(nombre: string, porDefecto?: string): string {
   return valor;
 }
 
+function horaOpcional(nombre: string): string | null {
+  const valor = process.env[nombre]?.trim();
+  if (!valor) return null;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(valor)) throw new Error(`${nombre} debe tener el formato HH:MM (24 horas)`);
+  return valor;
+}
+
 const sso = {
   habilitado: process.env.WORKCOLBEEF_SSO_ENABLED === 'true',
   urlPortal: (process.env.WORKCOLBEEF_BASE_URL ?? '').replace(/\/+$/, ''),
@@ -39,6 +46,10 @@ export const config = {
     },
     /** Secreto HMAC con el que el portal firma el alta, cambio y baja de usuarios (mínimo 32 caracteres). */
     secretoAprovisionamiento: process.env.WORKCOLBEEF_PROVISIONING_SECRET ?? '',
+  },
+  /** Hora de Bogotá (HH:MM) a la que se confirma automáticamente el día en curso; sin valor = desactivado. */
+  cierreAutomatico: {
+    hora: horaOpcional('CIERRE_AUTOMATICO_HORA'),
   },
   sirt: {
     habilitado: Boolean(process.env.POSTGRES_HOST && process.env.POSTGRES_DB && process.env.POSTGRES_USER),

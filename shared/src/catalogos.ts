@@ -32,6 +32,7 @@ export const PERMISOS = {
   NOVEDADES_REGISTRAR: 'novedades.registrar',
   CIERRE_CONFIRMAR: 'cierre.confirmar',
   CIERRE_REABRIR: 'cierre.reabrir',
+  CIERRE_EDITAR_CONFIRMADO: 'cierre.editar_confirmado',
   INDICADORES_VER: 'indicadores.ver',
   HISTORIAL_VER: 'historial.ver',
   REPORTES_DESCARGAR: 'reportes.descargar',
@@ -45,6 +46,7 @@ export const DESCRIPCION_PERMISOS: Record<Permiso, string> = {
   'novedades.registrar': 'Registrar novedades de báscula',
   'cierre.confirmar': 'Confirmar el cierre diario',
   'cierre.reabrir': 'Reabrir cierres confirmados',
+  'cierre.editar_confirmado': 'Editar los datos de días con cierre confirmado sin reabrirlos',
   'indicadores.ver': 'Consultar indicadores',
   'historial.ver': 'Visualizar información histórica',
   'reportes.descargar': 'Descargar reportes',
@@ -59,6 +61,7 @@ export const PERMISOS_VER_JORNADA: Permiso[] = [
   PERMISOS.NOVEDADES_REGISTRAR,
   PERMISOS.CIERRE_CONFIRMAR,
   PERMISOS.CIERRE_REABRIR,
+  PERMISOS.CIERRE_EDITAR_CONFIRMADO,
   PERMISOS.HISTORIAL_VER,
 ];
 
@@ -120,6 +123,12 @@ const ETIQUETAS_CAMPO: Record<string, string> = {
   antes: 'Antes',
   despues: 'Después',
   clave: 'Parámetro',
+  diaConfirmado: 'Hecho sobre día confirmado',
+  automatico: 'Automático',
+  pendientes: 'Pendientes',
+  fuente: 'Fuente',
+  lote: 'Lote',
+  errorSirt: 'Error al consultar SIRT',
 };
 
 export function etiquetaCampo(campo: string): string {

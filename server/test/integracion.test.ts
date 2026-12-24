@@ -220,7 +220,8 @@ describe('usuarios y roles', () => {
     const operador = [PERMISOS.OPERACION_REGISTRAR, PERMISOS.OPERACION_EDITAR, PERMISOS.NOVEDADES_REGISTRAR, PERMISOS.INDICADORES_VER, PERMISOS.HISTORIAL_VER];
     assert.deepEqual(de('OPERADOR'), [...operador].sort());
     assert.deepEqual(de('SUPERVISOR'), [...operador, PERMISOS.CIERRE_CONFIRMAR, PERMISOS.REPORTES_DESCARGAR].sort());
-    assert.equal(de('ADMIN').length, 9);
+    assert.equal(de('ADMIN').length, 10);
+    assert.ok(de('ADMIN').includes(PERMISOS.CIERRE_EDITAR_CONFIRMADO));
   });
 });
 
@@ -323,10 +324,11 @@ describe('cierre diario', () => {
 
   it('bloquea cualquier cambio sobre un día confirmado hasta reabrirlo', async () => {
     const t = await admin();
-    const r = await guardarCierre(t, fecha, { ...CIERRE_COMPLETO, pesadosTotal: 600 });
+    const operador = await usuarioCon([PERMISOS.OPERACION_REGISTRAR, PERMISOS.OPERACION_EDITAR, PERMISOS.NOVEDADES_REGISTRAR, PERMISOS.HISTORIAL_VER]);
+    const r = await guardarCierre(operador.token, fecha, { ...CIERRE_COMPLETO, pesadosTotal: 600 });
     assert.equal(r.status, 409);
     assert.equal(r.body.codigo, 'JORNADA_CERRADA');
-    assert.equal((await api(t, 'post', `/jornadas/${fecha}/novedades`, NOVEDAD)).status, 409);
+    assert.equal((await api(operador.token, 'post', `/jornadas/${fecha}/novedades`, NOVEDAD)).status, 409);
 
     const supervisor = await usuarioCon([PERMISOS.CIERRE_CONFIRMAR, PERMISOS.HISTORIAL_VER]);
     assert.equal((await api(supervisor.token, 'post', `/jornadas/${fecha}/reabrir`, { motivo: 'Corrección del total' })).status, 403);
@@ -338,6 +340,28 @@ describe('cierre diario', () => {
     const final = await api(t, 'post', `/jornadas/${fecha}/cerrar`, { justificacion: null });
     assert.equal(final.status, 200, 'sin inconsistencias no se pide justificación');
     assert.equal(final.body.jornada.justificacionCierre, null);
+  });
+
+  it('con cierre.editar_confirmado se editan los datos de un día confirmado sin reabrirlo y sin dejar obligatorios vacíos', async () => {
+    const t = await admin();
+    const editado = await guardarCierre(t, fecha, { ...CIERRE_COMPLETO, dineroCaja: 1_600_000 });
+    assert.equal(editado.status, 200, editado.text);
+    assert.equal(editado.body.jornada.estado, 'CERRADO');
+    assert.equal(editado.body.jornada.dineroCaja, 1_600_000);
+
+    const vacio = await guardarCierre(t, fecha, { ...CIERRE_COMPLETO, dineroCaja: null });
+    assert.equal(vacio.status, 422);
+    assert.equal(vacio.body.codigo, 'CIERRE_INCOMPLETO');
+    assert.equal((await api(t, 'get', `/jornadas/${fecha}`)).body.jornada.dineroCaja, 1_600_000, 'el cambio rechazado no se guarda');
+
+    const novedad = await api(t, 'post', `/jornadas/${fecha}/novedades`, NOVEDAD);
+    assert.equal(novedad.status, 201, novedad.text);
+    assert.equal((await api(t, 'delete', `/jornadas/${fecha}/novedades/${novedad.body.id}`)).status, 204);
+    assert.equal((await api(t, 'post', `/jornadas/${fecha}/cerrar`, { justificacion: null })).body.codigo, 'JORNADA_CERRADA', 'no se confirma dos veces');
+
+    const aud = await api(t, 'get', `/jornadas/${fecha}/auditoria`);
+    const marcados = aud.body.filter((r: { detalle: { diaConfirmado?: boolean } | null }) => r.detalle?.diaConfirmado);
+    assert.deepEqual(marcados.map((r: { accion: string }) => r.accion).sort(), ['ACTUALIZAR', 'CREAR', 'ELIMINAR']);
   });
 
   it('audita cada cambio con el valor anterior y el nuevo', async () => {
@@ -359,6 +383,38 @@ describe('cierre diario', () => {
     await guardarCierre(t, siguiente, { ...CIERRE_COMPLETO, codInicial: 700, codFinal: 1299 });
     const d2 = await api(t, 'get', `/jornadas/${siguiente}`);
     assert.ok(d2.body.validacion.advertencias.some((a: { mensaje: string }) => a.mensaje.includes('601')));
+  });
+});
+
+describe('cierre automático del día', () => {
+  it('confirma solo los días completos; los incompletos quedan en proceso con la constancia en la auditoría', async () => {
+    const { cerrarAutomaticamente } = await import('../src/modulos/jornadas/servicio');
+    const t = await admin();
+    assert.equal(await cerrarAutomaticamente('2025-04-01'), 'SIN_REGISTRO');
+
+    assert.equal((await guardarCierre(t, '2025-04-02', { pesadosFicho: 100 })).status, 200);
+    assert.equal(await cerrarAutomaticamente('2025-04-02'), 'PENDIENTE');
+    assert.equal((await api(t, 'get', '/jornadas/2025-04-02')).body.jornada.estado, 'BORRADOR');
+    const aud = await api(t, 'get', '/jornadas/2025-04-02/auditoria');
+    const pendiente = aud.body.find((r: { accion: string }) => r.accion === 'CIERRE_AUTOMATICO_PENDIENTE');
+    assert.ok(pendiente?.detalle.pendientes.length > 0);
+    assert.equal(pendiente.usuario, null, 'el actor es el sistema');
+
+    assert.equal((await guardarCierre(t, '2025-04-03', { ...CIERRE_COMPLETO, pesadosTotal: 590 })).status, 200);
+    assert.equal(await cerrarAutomaticamente('2025-04-03'), 'CONFIRMADO');
+    const confirmado = (await api(t, 'get', '/jornadas/2025-04-03')).body.jornada;
+    assert.equal(confirmado.estado, 'CERRADO');
+    assert.equal(confirmado.cerradoPor, null);
+    assert.match(confirmado.justificacionCierre, /automáticamente/);
+    assert.equal(await cerrarAutomaticamente('2025-04-03'), 'YA_CONFIRMADO');
+  });
+
+  it('calcula la próxima ejecución con la hora de Bogotá', async () => {
+    const { msHastaProximaEjecucion } = await import('../src/modulos/jornadas/cierreAutomatico');
+    const minuto = 60_000;
+    assert.equal(msHastaProximaEjecucion('23:59', Date.parse('2026-12-23T23:00:00-05:00')), 59 * minuto);
+    assert.equal(msHastaProximaEjecucion('23:59', Date.parse('2026-12-23T23:59:00-05:00')), 24 * 60 * minuto, 'recién ejecutado: mañana');
+    assert.equal(msHastaProximaEjecucion('23:59', Date.parse('2026-12-24T00:10:00-05:00')), (23 * 60 + 49) * minuto);
   });
 });
 

@@ -33,6 +33,7 @@ reportes y los indicadores. La API es siempre la fuente de verdad.
 | `JWT_EXPIRES_IN` | Vigencia máxima del token (`12h`). La inactividad de 30 min se controla además en el navegador |
 | `WORKCOLBEEF_SSO_*`, `WORKCOLBEEF_BASE_URL` | Ingreso desde el portal WorkColbeef (sección 11) |
 | `WORKCOLBEEF_PROVISIONING_SECRET` | Secreto HMAC con el que el portal crea, cambia y desactiva usuarios (sección 11) |
+| `CIERRE_AUTOMATICO_HORA` | Hora de Bogotá (`HH:MM`, p. ej. `23:59`) del cierre automático del día en curso; vacía = desactivado |
 | `ADMIN_USUARIO`, `ADMIN_NOMBRE`, `ADMIN_PASSWORD` | Usuario que crea `npm run db:seed` |
 
 ## 3. Instalación en producción
@@ -89,7 +90,12 @@ Un día sin registro en `jornadas` es **Pendiente**.
   el valor guardado con el nuevo: llenar un vacío exige `operacion.registrar`, y cambiar o borrar exige
   `operacion.editar`. El cliente aplica la misma regla solo para deshabilitar controles.
 - **Días confirmados:** cualquier escritura devuelve `409 JORNADA_CERRADA` hasta reabrirlos (`cierre.reabrir`, con
-  motivo).
+  motivo). Con `cierre.editar_confirmado` (rol Administrador) se editan sin reabrir: el día sigue confirmado, el
+  cambio no puede introducir errores nuevos (`422 CIERRE_INCOMPLETO`) y la auditoría lo marca con `diaConfirmado`.
+- **Cierre automático:** a la hora de `CIERRE_AUTOMATICO_HORA` la API completa desde SIRT los campos vacíos del
+  cierre del día (sin tocar lo digitado) y lo confirma si no quedan obligatorios pendientes, con una justificación
+  automática si hay inconsistencias. Si faltan datos, el día sigue En proceso y queda la acción
+  `CIERRE_AUTOMATICO_PENDIENTE` en la auditoría. El actor es el sistema (usuario nulo).
 
 ## 6. API
 

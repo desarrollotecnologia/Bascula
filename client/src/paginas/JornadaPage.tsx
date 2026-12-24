@@ -165,9 +165,11 @@ function Jornada({ fecha, seccion }: { fecha: string; seccion: Seccion }) {
           {cerrada && (
             <div className="banner banner--bloqueado">
               <span>
-                Cierre confirmado por {detalle.jornada?.cerradoPor ?? '—'} el {detalle.jornada?.cerradoEn?.slice(0, 10)} a las{' '}
-                {horaDeFechaHora(detalle.jornada?.cerradoEn ?? null)}. La información es de solo lectura
-                {puede(PERMISOS.CIERRE_REABRIR) ? '; puede reabrirla para corregir.' : '.'}
+                Cierre confirmado {detalle.jornada?.cerradoPor ? `por ${detalle.jornada.cerradoPor}` : 'automáticamente por el sistema'} el{' '}
+                {detalle.jornada?.cerradoEn?.slice(0, 10)} a las {horaDeFechaHora(detalle.jornada?.cerradoEn ?? null)}.{' '}
+                {puede(PERMISOS.CIERRE_EDITAR_CONFIRMADO)
+                  ? 'Puede editar los datos sin reabrir el día; cada cambio queda registrado en la auditoría.'
+                  : `La información es de solo lectura${puede(PERMISOS.CIERRE_REABRIR) ? '; puede reabrirla para corregir.' : '.'}`}
                 {detalle.jornada?.justificacionCierre && (
                   <>
                     <br />
