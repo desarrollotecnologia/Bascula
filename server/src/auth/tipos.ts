@@ -18,6 +18,8 @@ declare global {
   namespace Express {
     interface Request {
       usuario?: UsuarioPeticion;
+      /** Cuerpo JSON tal como llegó: la firma HMAC de WorkColbeef se calcula sobre estos bytes. */
+      cuerpoCrudo?: string;
     }
   }
 }

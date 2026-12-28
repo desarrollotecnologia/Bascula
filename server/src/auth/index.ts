@@ -3,15 +3,13 @@ import { Router, type Request, type RequestHandler } from 'express';
 import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import type { RowDataPacket } from 'mysql2/promise';
 import { cambiarPasswordSchema, loginSchema, type Permiso } from '@corrales/shared';
-import { config } from '../config';
 import { consultar, ejecutar, enTransaccion } from '../db/pool';
 import { HttpError, validar } from '../http/errores';
 import { registrarAuditoria } from '../modulos/auditoria/repositorio';
 import { adaptadorLocal } from './adaptadorLocal';
-import { adaptadorWorkColbeef } from './adaptadorWorkColbeef';
 import type { AdaptadorAuth, UsuarioPeticion } from './tipos';
 
-export const adaptadorAuth: AdaptadorAuth = config.auth.modo === 'workcolbeef' ? adaptadorWorkColbeef : adaptadorLocal;
+export const adaptadorAuth: AdaptadorAuth = adaptadorLocal;
 
 export const ipDe = (req: Request) => req.ip ?? req.socket.remoteAddress ?? null;
 

@@ -2,10 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSesion } from '../auth/Sesion';
 import { Marca } from '../componentes/Layout';
+import { useUrlWorkColbeef } from '../hooks/workcolbeef';
 
 export function LoginPage() {
   const { iniciar, motivoSalida } = useSesion();
   const navegar = useNavigate();
+  const portal = useUrlWorkColbeef();
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +52,11 @@ export function LoginPage() {
         <button type="submit" className="boton boton--primario boton--bloque" disabled={enviando || !usuario || !password}>
           {enviando ? 'Ingresando…' : 'Ingresar'}
         </button>
+        {portal && (
+          <a className="boton boton--secundario boton--bloque" href={portal}>
+            Ingresar desde WorkColbeef
+          </a>
+        )}
       </form>
     </main>
   );

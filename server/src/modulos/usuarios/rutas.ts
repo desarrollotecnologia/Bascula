@@ -57,7 +57,7 @@ async function obtenerUsuario(id: number, ejecutor: Ejecutor): Promise<UsuarioAd
 }
 
 /** Impide dejar la aplicación sin ningún usuario activo capaz de administrarla. */
-async function asegurarAdministrador(conn: PoolConnection) {
+export async function asegurarAdministrador(conn: PoolConnection) {
   const [conteo] = await consultar<RowDataPacket & { n: number }>(
     `SELECT COUNT(*) AS n FROM usuarios u JOIN rol_permisos rp ON rp.rol_id = u.rol_id
      WHERE u.activo = 1 AND rp.permiso_codigo = ?`,

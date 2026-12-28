@@ -5,7 +5,9 @@ import {
   PERMISOS,
   sugerirCodInicial,
   type CierreEntrada,
+  type DatosSirtDia,
   type DetalleJornada,
+  type Incidencia,
   type Jornada,
   type ResultadoApartadosSirt,
   type TiempoFranja,
@@ -19,7 +21,7 @@ import { diferencias, registrarAuditoria } from '../auditoria/repositorio';
 import { listarFranjas } from '../catalogos/repositorio';
 import { configuracionVigente } from '../configuracion/repositorio';
 import { cargarJornadas, evaluarDia } from '../indicadores/servicio';
-import { consultarApartadosSirt } from '../sirt/cliente';
+import { consultarApartadosSirt, consultarDiaSirt } from '../sirt/cliente';
 import * as detalleRepo from './detalleRepositorio';
 import * as repo from './repositorio';
 
@@ -54,13 +56,38 @@ export async function detalle(fecha: string): Promise<DetalleJornada> {
   };
 }
 
-async function jornadaEditable(fecha: string, usuario: UsuarioPeticion, conn: PoolConnection): Promise<Jornada> {
+async function jornadaEditable(fecha: string, usuario: UsuarioPeticion, conn: PoolConnection, permitirConfirmada = true): Promise<Jornada> {
   const jornada = await repo.asegurar(fecha, usuario.id, conn);
-  if (jornada.estado === 'CERRADO') {
+  if (jornada.estado === 'CERRADO' && !(permitirConfirmada && usuario.permisos.includes(PERMISOS.CIERRE_EDITAR_CONFIRMADO))) {
     throw new HttpError(409, 'JORNADA_CERRADA', `El cierre del ${fecha} está confirmado. Debe reabrirse para hacer cambios.`);
   }
   return jornada;
 }
+
+const claveIncidencia = (i: Incidencia) => `${i.campo}|${i.mensaje}`;
+
+/**
+ * Ejecuta un cambio sobre la jornada dentro de una transacción. Un día confirmado solo se modifica
+ * con el permiso de editar confirmados, y el cambio no puede dejarlo con errores que antes no tenía
+ * (seguiría figurando como confirmado con datos incompletos).
+ */
+async function conJornadaEditable<T>(fecha: string, usuario: UsuarioPeticion, cambio: (jornada: Jornada, conn: PoolConnection) => Promise<T>): Promise<T> {
+  return enTransaccion(async (conn) => {
+    const jornada = await jornadaEditable(fecha, usuario, conn);
+    if (jornada.estado !== 'CERRADO') return cambio(jornada, conn);
+    const previos = new Set((await evaluarFecha(fecha, jornada, conn)).validacion.errores.map(claveIncidencia));
+    const resultado = await cambio(jornada, conn);
+    const { validacion } = await evaluarFecha(fecha, (await repo.obtenerPorFecha(fecha, conn))!, conn);
+    const nuevos = validacion.errores.filter((e) => !previos.has(claveIncidencia(e)));
+    if (nuevos.length) {
+      throw new HttpError(422, 'CIERRE_INCOMPLETO', `El cierre del ${fecha} está confirmado: el cambio dejaría campos obligatorios pendientes o datos inválidos.`, nuevos);
+    }
+    return resultado;
+  });
+}
+
+/** Marca en la auditoría los cambios hechos sobre un día confirmado sin reabrirlo. */
+const marcaConfirmada = (jornada: Jornada) => (jornada.estado === 'CERRADO' ? { diaConfirmado: true } : {});
 
 /**
  * Registrar = diligenciar datos vacíos; editar = cambiar o borrar datos ya guardados.
@@ -76,17 +103,19 @@ function exigirPermisosCambio(usuario: UsuarioPeticion, cambios: { antes: unknow
 }
 
 export async function guardarCierre(fecha: string, entrada: CierreEntrada, usuario: UsuarioPeticion) {
-  return enTransaccion(async (conn) => {
-    const jornada = await jornadaEditable(fecha, usuario, conn);
+  return conJornadaEditable(fecha, usuario, async (jornada, conn) => {
     const { version: _v, ...nuevo } = entrada;
     const antes = repo.cierreDe(jornada);
     exigirPermisosCambio(usuario, diferencias(antes, nuevo), 'datos del cierre');
-    const actualizado = await repo.actualizarCierre(jornada.id, entrada, usuario.id, conn);
+    const actualizado = await repo.actualizarCierre(jornada.id, entrada, usuario.id, conn, jornada.estado === 'CERRADO');
     if (!actualizado) {
       throw new HttpError(409, 'CONFLICTO', 'Otro usuario modificó este cierre. Recargue para ver los cambios más recientes.');
     }
     const nueva = (await repo.obtenerPorFecha(fecha, conn))!;
-    await registrarAuditoria({ entidad: 'cierre', entidadId: jornada.id, fecha, accion: 'ACTUALIZAR', actor: usuario, antes, despues: repo.cierreDe(nueva) }, conn);
+    await registrarAuditoria(
+      { entidad: 'cierre', entidadId: jornada.id, fecha, accion: 'ACTUALIZAR', actor: usuario, antes, despues: repo.cierreDe(nueva), detalle: marcaConfirmada(jornada) },
+      conn,
+    );
     const { validacion, indicadores } = await evaluarFecha(fecha, nueva, conn);
     return { jornada: nueva, validacion, indicadores };
   });
@@ -94,7 +123,7 @@ export async function guardarCierre(fecha: string, entrada: CierreEntrada, usuar
 
 export async function cerrar(fecha: string, justificacion: string | null, usuario: UsuarioPeticion) {
   return enTransaccion(async (conn) => {
-    const jornada = await jornadaEditable(fecha, usuario, conn);
+    const jornada = await jornadaEditable(fecha, usuario, conn, false);
     const { validacion } = await evaluarFecha(fecha, jornada, conn);
     if (validacion.errores.length > 0) {
       throw new HttpError(422, 'CIERRE_INCOMPLETO', 'No se puede confirmar el cierre: hay campos obligatorios pendientes o datos inválidos.', validacion.errores);
@@ -123,6 +152,83 @@ export async function cerrar(fecha: string, justificacion: string | null, usuari
       },
       conn,
     );
+  });
+}
+
+export type ResultadoCierreAutomatico = 'SIN_REGISTRO' | 'YA_CONFIRMADO' | 'PENDIENTE' | 'CONFIRMADO';
+
+/**
+ * Cierre automático del día: completa desde SIRT los campos del cierre que sigan vacíos (sin tocar
+ * lo digitado) y confirma el día solo si queda sin errores. Si quedan obligatorios pendientes, el día
+ * sigue «En proceso» y queda constancia en la auditoría. El actor es el sistema (usuario nulo).
+ */
+export async function cerrarAutomaticamente(fecha: string): Promise<ResultadoCierreAutomatico> {
+  if (!(await repo.obtenerPorFecha(fecha))) return 'SIN_REGISTRO';
+  let sirt: DatosSirtDia['cierre'] | null = null;
+  let errorSirt: string | null = null;
+  try {
+    sirt = (await consultarDiaSirt(fecha)).cierre;
+  } catch (err) {
+    errorSirt = err instanceof Error ? err.message : String(err);
+  }
+  const actor = { id: null };
+  return enTransaccion(async (conn) => {
+    let jornada = await repo.obtenerPorFecha(fecha, conn, true);
+    if (!jornada) return 'SIN_REGISTRO';
+    if (jornada.estado === 'CERRADO') return 'YA_CONFIRMADO';
+
+    const antes = repo.cierreDe(jornada);
+    const completado = { ...antes };
+    for (const campo of Object.keys(sirt ?? {}) as (keyof DatosSirtDia['cierre'])[]) {
+      if (completado[campo] === null && sirt![campo] !== null) completado[campo] = sirt![campo];
+    }
+    if (completado.pesadosTotal !== null && completado.pesadosFicho !== null && completado.pesadosTotal < completado.pesadosFicho) {
+      completado.pesadosTotal = antes.pesadosTotal;
+      completado.pesadosFicho = antes.pesadosFicho;
+    }
+    if (diferencias(antes, completado).length) {
+      await repo.actualizarCierre(jornada.id, { ...completado, version: jornada.version }, null, conn);
+      jornada = (await repo.obtenerPorFecha(fecha, conn))!;
+      await registrarAuditoria(
+        { entidad: 'cierre', entidadId: jornada.id, fecha, accion: 'ACTUALIZAR', actor, antes, despues: repo.cierreDe(jornada), detalle: { automatico: true, fuente: 'SIRT' } },
+        conn,
+      );
+    }
+
+    const { validacion } = await evaluarFecha(fecha, jornada, conn);
+    if (validacion.errores.length) {
+      await registrarAuditoria(
+        {
+          entidad: 'jornada',
+          entidadId: jornada.id,
+          fecha,
+          accion: 'CIERRE_AUTOMATICO_PENDIENTE',
+          actor,
+          detalle: { pendientes: validacion.errores.map((e) => e.mensaje), ...(errorSirt ? { errorSirt } : {}) },
+        },
+        conn,
+      );
+      return 'PENDIENTE';
+    }
+    const inconsistencias = validacion.advertencias;
+    const justificacion = inconsistencias.length
+      ? `Confirmado automáticamente por el sistema al final del día con ${inconsistencias.length} inconsistencia(s) sin justificación del operador.`
+      : null;
+    await repo.marcarCerrada(jornada.id, null, justificacion, conn);
+    await registrarAuditoria(
+      {
+        entidad: 'jornada',
+        entidadId: jornada.id,
+        fecha,
+        accion: 'CONFIRMAR',
+        actor,
+        antes: { estado: 'EN_PROCESO' },
+        despues: { estado: 'CONFIRMADO' },
+        detalle: { automatico: true, justificacion, inconsistencias: inconsistencias.map((i) => i.mensaje) },
+      },
+      conn,
+    );
+    return 'CONFIRMADO';
   });
 }
 
@@ -156,8 +262,7 @@ const tiemposPorCampo = (tiempos: TiempoFranja[]) =>
   );
 
 export async function guardarTiempos(fecha: string, filas: TiempoFranjaEntrada[], usuario: UsuarioPeticion) {
-  return enTransaccion(async (conn) => {
-    const jornada = await jornadaEditable(fecha, usuario, conn);
+  return conJornadaEditable(fecha, usuario, async (jornada, conn) => {
     const franjas = await listarFranjas(conn);
     const { validacion: previa } = evaluarJornada({
       cierre: null,
@@ -180,7 +285,7 @@ export async function guardarTiempos(fecha: string, filas: TiempoFranjaEntrada[]
     exigirPermisosCambio(usuario, diferencias(antes, despues), 'tiempos operativos');
 
     await detalleRepo.guardarTiempos(jornada.id, filas, conn);
-    await registrarAuditoria({ entidad: 'tiempos', entidadId: jornada.id, fecha, accion: 'ACTUALIZAR', actor: usuario, antes, despues }, conn);
+    await registrarAuditoria({ entidad: 'tiempos', entidadId: jornada.id, fecha, accion: 'ACTUALIZAR', actor: usuario, antes, despues, detalle: marcaConfirmada(jornada) }, conn);
     const { datos, validacion, indicadores } = await evaluarFecha(fecha, jornada, conn);
     return { tiempos: datos.tiempos, validacion, indicadores };
   });
@@ -232,8 +337,7 @@ export async function guardarDetalle<E extends object>(
   forzar: boolean,
   usuario: UsuarioPeticion,
 ): Promise<number> {
-  return enTransaccion(async (conn) => {
-    const jornada = await jornadaEditable(fecha, usuario, conn);
+  return conJornadaEditable(fecha, usuario, async (jornada, conn) => {
     if (!forzar && (await ops.existeIgual(jornada.id, entrada, id, conn))) {
       throw new HttpError(409, 'DUPLICADO', `${ops.mensajeDuplicado} ¿Desea registrarlo de todas formas?`);
     }
@@ -249,7 +353,7 @@ export async function guardarDetalle<E extends object>(
     }
     const guardado = (await ops.listar(jornada.id, conn)).find((r) => r.id === entidadId)!;
     await registrarAuditoria(
-      { entidad: tipo, entidadId, fecha, accion: id === null ? 'CREAR' : 'ACTUALIZAR', actor: usuario, antes, despues: sinMetadatos(guardado) },
+      { entidad: tipo, entidadId, fecha, accion: id === null ? 'CREAR' : 'ACTUALIZAR', actor: usuario, antes, despues: sinMetadatos(guardado), detalle: marcaConfirmada(jornada) },
       conn,
     );
     return entidadId;
@@ -267,8 +371,7 @@ export async function guardarDetalle<E extends object>(
 export async function importarApartadosSirt(fecha: string, usuario: UsuarioPeticion): Promise<ResultadoApartadosSirt> {
   const lotes = await consultarApartadosSirt(fecha);
   if (!lotes.length) return { agregados: 0, actualizados: 0, omitidos: 0, total: 0 };
-  return enTransaccion(async (conn) => {
-    const jornada = await jornadaEditable(fecha, usuario, conn);
+  return conJornadaEditable(fecha, usuario, async (jornada, conn) => {
     const existentes = await detalleRepo.listarApartados(jornada.id, conn);
     let agregados = 0;
     let actualizados = 0;
@@ -285,7 +388,7 @@ export async function importarApartadosSirt(fecha: string, usuario: UsuarioPetic
           actor: usuario,
           antes: null,
           despues: sinMetadatos(guardado),
-          detalle: { fuente: 'SIRT', lote: lote.observacion },
+          detalle: { fuente: 'SIRT', lote: lote.observacion, ...marcaConfirmada(jornada) },
         }, conn);
         existentes.push(guardado);
         agregados++;
@@ -302,7 +405,7 @@ export async function importarApartadosSirt(fecha: string, usuario: UsuarioPetic
           actor: usuario,
           antes: sinMetadatos(previo),
           despues: sinMetadatos(guardado),
-          detalle: { fuente: 'SIRT', lote: lote.observacion },
+          detalle: { fuente: 'SIRT', lote: lote.observacion, ...marcaConfirmada(jornada) },
         }, conn);
         existentes[existentes.indexOf(previo)] = guardado;
         actualizados++;
@@ -313,10 +416,12 @@ export async function importarApartadosSirt(fecha: string, usuario: UsuarioPetic
 }
 
 export async function eliminarDetalle(tipo: TipoDetalle, fecha: string, id: number, usuario: UsuarioPeticion) {
-  return enTransaccion(async (conn) => {
-    const jornada = await jornadaEditable(fecha, usuario, conn);
+  return conJornadaEditable(fecha, usuario, async (jornada, conn) => {
     const previo = (await (operaciones[tipo] as OperacionesDetalle<never>).listar(jornada.id, conn)).find((r) => r.id === id);
     if (!previo || !(await detalleRepo.eliminarDetalle(tipo, jornada.id, id, conn))) throw new HttpError(404, 'NO_ENCONTRADO', 'El registro no existe.');
-    await registrarAuditoria({ entidad: tipo, entidadId: id, fecha, accion: 'ELIMINAR', actor: usuario, antes: sinMetadatos(previo), despues: null }, conn);
+    await registrarAuditoria(
+      { entidad: tipo, entidadId: id, fecha, accion: 'ELIMINAR', actor: usuario, antes: sinMetadatos(previo), despues: null, detalle: marcaConfirmada(jornada) },
+      conn,
+    );
   });
 }

@@ -107,11 +107,13 @@ export async function codFinalAnterior(fecha: string, ejecutor: Ejecutor = pool)
   return fila?.cod_final ?? null;
 }
 
+/** `usuarioId` null = proceso automático del sistema. */
 export async function actualizarCierre(
   id: number,
   c: CierreEntrada,
-  usuarioId: number,
+  usuarioId: number | null,
   ejecutor: Ejecutor,
+  incluirConfirmada = false,
 ): Promise<boolean> {
   const r = await ejecutar(
     `UPDATE jornadas SET
@@ -119,19 +121,19 @@ export async function actualizarCierre(
        animales_mas_24h = ?, animales_mas_48h = ?, pesados_autorizados = ?, total_beneficio = ?,
        cambios_pesos = ?, minutos_calibracion = ?, observaciones = ?,
        actualizado_por = ?, version = version + 1
-     WHERE id = ? AND version = ? AND estado = 'BORRADOR'`,
+     WHERE id = ? AND version = ? AND (estado = 'BORRADOR' OR ?)`,
     [
       c.codInicial, c.codFinal, c.pesadosFicho, c.pesadosTotal, c.dineroCaja,
       c.animalesMas24h, c.animalesMas48h, c.pesadosAutorizados, c.totalBeneficio,
       c.cambiosPesos, c.minutosCalibracion, c.observaciones,
-      usuarioId, id, c.version,
+      usuarioId, id, c.version, incluirConfirmada,
     ],
     ejecutor,
   );
   return r.affectedRows === 1;
 }
 
-export async function marcarCerrada(id: number, usuarioId: number, justificacion: string | null, ejecutor: Ejecutor): Promise<void> {
+export async function marcarCerrada(id: number, usuarioId: number | null, justificacion: string | null, ejecutor: Ejecutor): Promise<void> {
   await ejecutar(
     `UPDATE jornadas SET estado = 'CERRADO', cerrado_por = ?, cerrado_en = NOW(), justificacion_cierre = ?, actualizado_por = ?,
        version = version + 1 WHERE id = ?`,

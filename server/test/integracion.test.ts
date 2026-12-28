@@ -4,6 +4,9 @@
  * la persistencia de cada módulo, la auditoría, los 8 reportes en Excel y PDF y la importación del Excel histórico.
  */
 import { strict as assert } from 'node:assert';
+import crypto from 'node:crypto';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import ExcelJS from 'exceljs';
 import { createDB } from 'mysql-memory-server';
@@ -12,19 +15,50 @@ import type { Express } from 'express';
 import { PERMISOS, TIPOS_REPORTE, type Permiso } from '@corrales/shared';
 
 const PASSWORD_ADMIN = 'Admin-Pruebas-2026';
+const SECRETO_CLIENTE_SSO = 'secreto-cliente-sso-de-las-pruebas';
+const SECRETO_APROVISIONAMIENTO = 'secreto-de-aprovisionamiento-de-las-pruebas-0123456789';
 let app: Express;
 let detener: () => Promise<void>;
 
+/** Códigos de un solo uso que el portal simulado acepta, con la identidad que devuelve cada uno. */
+const codigosPortal = new Map<string, { sub: string; username: string; name: string; email: string | null }>();
+
+/** Simula `POST /api/sso/exchange` de WorkColbeef: valida el cliente, la audiencia y consume el código. */
+function portalSimulado(): Promise<http.Server> {
+  const servidor = http.createServer((req, res) => {
+    let cuerpo = '';
+    req.on('data', (parte) => (cuerpo += parte));
+    req.on('end', () => {
+      const { code, audience } = JSON.parse(cuerpo || '{}') as { code?: string; audience?: string };
+      const identidad = code ? codigosPortal.get(code) : undefined;
+      const clienteValido = req.headers['x-sso-client-id'] === 'bascula-pruebas' && req.headers['x-sso-client-secret'] === SECRETO_CLIENTE_SSO;
+      if (req.url !== '/api/sso/exchange' || !clienteValido || audience !== 'bascula-pruebas' || !identidad) {
+        res.writeHead(401, { 'Content-Type': 'application/json' }).end('{"active":false}');
+        return;
+      }
+      codigosPortal.delete(code!);
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ active: true, ...identidad }));
+    });
+  });
+  return new Promise((resolver) => servidor.listen(0, '127.0.0.1', () => resolver(servidor)));
+}
+
 before(async () => {
   const db = await createDB({ dbName: 'corrales_pruebas', username: 'root', logLevel: 'ERROR' });
+  const portal = await portalSimulado();
   Object.assign(process.env, {
     DB_HOST: '127.0.0.1',
     DB_PORT: String(db.port),
     DB_USER: 'root',
     DB_PASSWORD: '',
     DB_NAME: db.dbName,
-    AUTH_MODE: 'local',
     JWT_SECRET: 'secreto-exclusivo-de-las-pruebas',
+    WORKCOLBEEF_SSO_ENABLED: 'true',
+    WORKCOLBEEF_BASE_URL: `http://127.0.0.1:${(portal.address() as AddressInfo).port}`,
+    WORKCOLBEEF_SSO_CLIENT_ID: 'bascula-pruebas',
+    WORKCOLBEEF_SSO_CLIENT_SECRET: SECRETO_CLIENTE_SSO,
+    WORKCOLBEEF_SSO_AUDIENCE: 'bascula-pruebas',
+    WORKCOLBEEF_PROVISIONING_SECRET: SECRETO_APROVISIONAMIENTO,
   });
   // La configuración se lee al importar los módulos: deben cargarse después de definir las variables.
   const { migrar } = await import('../src/db/migrar');
@@ -35,6 +69,7 @@ before(async () => {
   const { pool } = await import('../src/db/pool');
   app = crearApp();
   detener = async () => {
+    portal.close();
     await pool.end();
     await db.stop();
   };
@@ -185,7 +220,8 @@ describe('usuarios y roles', () => {
     const operador = [PERMISOS.OPERACION_REGISTRAR, PERMISOS.OPERACION_EDITAR, PERMISOS.NOVEDADES_REGISTRAR, PERMISOS.INDICADORES_VER, PERMISOS.HISTORIAL_VER];
     assert.deepEqual(de('OPERADOR'), [...operador].sort());
     assert.deepEqual(de('SUPERVISOR'), [...operador, PERMISOS.CIERRE_CONFIRMAR, PERMISOS.REPORTES_DESCARGAR].sort());
-    assert.equal(de('ADMIN').length, 9);
+    assert.equal(de('ADMIN').length, 10);
+    assert.ok(de('ADMIN').includes(PERMISOS.CIERRE_EDITAR_CONFIRMADO));
   });
 });
 
@@ -288,10 +324,11 @@ describe('cierre diario', () => {
 
   it('bloquea cualquier cambio sobre un día confirmado hasta reabrirlo', async () => {
     const t = await admin();
-    const r = await guardarCierre(t, fecha, { ...CIERRE_COMPLETO, pesadosTotal: 600 });
+    const operador = await usuarioCon([PERMISOS.OPERACION_REGISTRAR, PERMISOS.OPERACION_EDITAR, PERMISOS.NOVEDADES_REGISTRAR, PERMISOS.HISTORIAL_VER]);
+    const r = await guardarCierre(operador.token, fecha, { ...CIERRE_COMPLETO, pesadosTotal: 600 });
     assert.equal(r.status, 409);
     assert.equal(r.body.codigo, 'JORNADA_CERRADA');
-    assert.equal((await api(t, 'post', `/jornadas/${fecha}/novedades`, NOVEDAD)).status, 409);
+    assert.equal((await api(operador.token, 'post', `/jornadas/${fecha}/novedades`, NOVEDAD)).status, 409);
 
     const supervisor = await usuarioCon([PERMISOS.CIERRE_CONFIRMAR, PERMISOS.HISTORIAL_VER]);
     assert.equal((await api(supervisor.token, 'post', `/jornadas/${fecha}/reabrir`, { motivo: 'Corrección del total' })).status, 403);
@@ -303,6 +340,28 @@ describe('cierre diario', () => {
     const final = await api(t, 'post', `/jornadas/${fecha}/cerrar`, { justificacion: null });
     assert.equal(final.status, 200, 'sin inconsistencias no se pide justificación');
     assert.equal(final.body.jornada.justificacionCierre, null);
+  });
+
+  it('con cierre.editar_confirmado se editan los datos de un día confirmado sin reabrirlo y sin dejar obligatorios vacíos', async () => {
+    const t = await admin();
+    const editado = await guardarCierre(t, fecha, { ...CIERRE_COMPLETO, dineroCaja: 1_600_000 });
+    assert.equal(editado.status, 200, editado.text);
+    assert.equal(editado.body.jornada.estado, 'CERRADO');
+    assert.equal(editado.body.jornada.dineroCaja, 1_600_000);
+
+    const vacio = await guardarCierre(t, fecha, { ...CIERRE_COMPLETO, dineroCaja: null });
+    assert.equal(vacio.status, 422);
+    assert.equal(vacio.body.codigo, 'CIERRE_INCOMPLETO');
+    assert.equal((await api(t, 'get', `/jornadas/${fecha}`)).body.jornada.dineroCaja, 1_600_000, 'el cambio rechazado no se guarda');
+
+    const novedad = await api(t, 'post', `/jornadas/${fecha}/novedades`, NOVEDAD);
+    assert.equal(novedad.status, 201, novedad.text);
+    assert.equal((await api(t, 'delete', `/jornadas/${fecha}/novedades/${novedad.body.id}`)).status, 204);
+    assert.equal((await api(t, 'post', `/jornadas/${fecha}/cerrar`, { justificacion: null })).body.codigo, 'JORNADA_CERRADA', 'no se confirma dos veces');
+
+    const aud = await api(t, 'get', `/jornadas/${fecha}/auditoria`);
+    const marcados = aud.body.filter((r: { detalle: { diaConfirmado?: boolean } | null }) => r.detalle?.diaConfirmado);
+    assert.deepEqual(marcados.map((r: { accion: string }) => r.accion).sort(), ['ACTUALIZAR', 'CREAR', 'ELIMINAR']);
   });
 
   it('audita cada cambio con el valor anterior y el nuevo', async () => {
@@ -324,6 +383,38 @@ describe('cierre diario', () => {
     await guardarCierre(t, siguiente, { ...CIERRE_COMPLETO, codInicial: 700, codFinal: 1299 });
     const d2 = await api(t, 'get', `/jornadas/${siguiente}`);
     assert.ok(d2.body.validacion.advertencias.some((a: { mensaje: string }) => a.mensaje.includes('601')));
+  });
+});
+
+describe('cierre automático del día', () => {
+  it('confirma solo los días completos; los incompletos quedan en proceso con la constancia en la auditoría', async () => {
+    const { cerrarAutomaticamente } = await import('../src/modulos/jornadas/servicio');
+    const t = await admin();
+    assert.equal(await cerrarAutomaticamente('2025-04-01'), 'SIN_REGISTRO');
+
+    assert.equal((await guardarCierre(t, '2025-04-02', { pesadosFicho: 100 })).status, 200);
+    assert.equal(await cerrarAutomaticamente('2025-04-02'), 'PENDIENTE');
+    assert.equal((await api(t, 'get', '/jornadas/2025-04-02')).body.jornada.estado, 'BORRADOR');
+    const aud = await api(t, 'get', '/jornadas/2025-04-02/auditoria');
+    const pendiente = aud.body.find((r: { accion: string }) => r.accion === 'CIERRE_AUTOMATICO_PENDIENTE');
+    assert.ok(pendiente?.detalle.pendientes.length > 0);
+    assert.equal(pendiente.usuario, null, 'el actor es el sistema');
+
+    assert.equal((await guardarCierre(t, '2025-04-03', { ...CIERRE_COMPLETO, pesadosTotal: 590 })).status, 200);
+    assert.equal(await cerrarAutomaticamente('2025-04-03'), 'CONFIRMADO');
+    const confirmado = (await api(t, 'get', '/jornadas/2025-04-03')).body.jornada;
+    assert.equal(confirmado.estado, 'CERRADO');
+    assert.equal(confirmado.cerradoPor, null);
+    assert.match(confirmado.justificacionCierre, /automáticamente/);
+    assert.equal(await cerrarAutomaticamente('2025-04-03'), 'YA_CONFIRMADO');
+  });
+
+  it('calcula la próxima ejecución con la hora de Bogotá', async () => {
+    const { msHastaProximaEjecucion } = await import('../src/modulos/jornadas/cierreAutomatico');
+    const minuto = 60_000;
+    assert.equal(msHastaProximaEjecucion('23:59', Date.parse('2026-12-23T23:00:00-05:00')), 59 * minuto);
+    assert.equal(msHastaProximaEjecucion('23:59', Date.parse('2026-12-23T23:59:00-05:00')), 24 * 60 * minuto, 'recién ejecutado: mañana');
+    assert.equal(msHastaProximaEjecucion('23:59', Date.parse('2026-12-24T00:10:00-05:00')), (23 * 60 + 49) * minuto);
   });
 });
 
@@ -514,5 +605,117 @@ describe('importación del Excel histórico', () => {
   it('rechaza archivos que no son .xlsx', async () => {
     const r = await api(await admin(), 'post', '/importacion/analizar').set('content-type', 'application/octet-stream').send(Buffer.from('no es excel'));
     assert.equal(r.status, 400);
+  });
+});
+
+describe('integración con WorkColbeef', () => {
+  /** Envía un aprovisionamiento firmado como lo hace el portal (HMAC-SHA256 de "<timestamp>.<cuerpo>"). */
+  function aprovisionar(datos: Record<string, unknown>, secreto = SECRETO_APROVISIONAMIENTO) {
+    const cuerpo = JSON.stringify({ permissions: {}, email: null, active: true, ...datos });
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const firma = crypto.createHmac('sha256', secreto).update(`${timestamp}.${cuerpo}`).digest('hex');
+    return request(app)
+      .post('/api/internal/workcolbeef/users/sync')
+      .set('content-type', 'application/json')
+      .set('x-workcolbeef-timestamp', timestamp)
+      .set('x-workcolbeef-signature', firma)
+      .send(cuerpo);
+  }
+
+  function ingresar(identidad: { sub: string; username: string; name?: string; email?: string | null }) {
+    const codigo = crypto.randomBytes(32).toString('hex');
+    codigosPortal.set(codigo, { name: identidad.username, email: null, ...identidad });
+    return api(null, 'post', '/auth/sso/workcolbeef', { code: codigo });
+  }
+
+  it('expone la dirección del portal para volver a ingresar desde WorkColbeef', async () => {
+    const r = await api(null, 'get', '/auth/sso/opciones');
+    assert.equal(r.status, 200);
+    assert.match(r.body.workcolbeef, /^http:\/\/127\.0\.0\.1:\d+$/);
+  });
+
+  it('rechaza aprovisionamientos sin firma válida, con datos extra o con un rol inexistente', async () => {
+    const base = { workcolbeef_user_id: '900', username: 'firma@colbeef.com', name: 'Firma Prueba', role: 'OPERADOR' };
+    assert.equal((await aprovisionar(base, 'otro-secreto-que-no-corresponde-0123456789')).status, 401);
+    const sinFirma = await request(app).post('/api/internal/workcolbeef/users/sync').send(base);
+    assert.equal(sinFirma.status, 401);
+    assert.equal((await aprovisionar({ ...base, extra: 1 })).status, 422);
+    const rol = await aprovisionar({ ...base, role: 'NO_EXISTE' });
+    assert.equal(rol.status, 422);
+    assert.match(rol.body.error, /NO_EXISTE/);
+  });
+
+  it('crea el usuario con su rol, ingresa desde el portal y abre la sesión con los permisos del rol', async () => {
+    const alta = await aprovisionar({ workcolbeef_user_id: '83', username: 'Bascula@Colbeef.com', name: 'Báscula', email: 'bascula@colbeef.com', role: 'OPERADOR' });
+    assert.equal(alta.status, 200, alta.text);
+    assert.deepEqual({ ...alta.body, local_user_id: typeof alta.body.local_user_id }, { ok: true, local_user_id: 'number', role: 'OPERADOR', active: true });
+
+    const repetido = await aprovisionar({ workcolbeef_user_id: '83', username: 'bascula@colbeef.com', name: 'Báscula', email: 'bascula@colbeef.com', role: 'OPERADOR' });
+    assert.equal(repetido.body.local_user_id, alta.body.local_user_id, 'el aprovisionamiento es idempotente');
+
+    const sinPassword = await api(null, 'post', '/auth/login', { usuario: 'bascula@colbeef.com', password: 'Cualquiera-2026' });
+    assert.equal(sinPassword.status, 401, 'un usuario del portal no tiene contraseña local');
+
+    const r = await ingresar({ sub: '83', username: 'bascula@colbeef.com' });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.usuario.usuario, 'bascula@colbeef.com');
+    assert.equal(r.body.usuario.rol, 'OPERADOR');
+    assert.equal(r.body.usuario.debeCambiarPassword, false);
+    assert.ok(r.body.usuario.permisos.includes(PERMISOS.OPERACION_REGISTRAR));
+    assert.ok(!r.body.usuario.permisos.includes(PERMISOS.CONFIGURACION_ADMIN));
+    const yo = await api(r.body.token, 'get', '/auth/me');
+    assert.equal(yo.status, 200);
+
+    const hoy = new Date().toISOString().slice(0, 10);
+    const auditoria = await api(await admin(), 'get', `/auditoria?desde=${hoy}&hasta=${hoy}&entidad=sesion`);
+    assert.equal(auditoria.status, 200, auditoria.text);
+    assert.ok(auditoria.body.registros.some((x: { accion: string }) => x.accion === 'LOGIN_WORKCOLBEEF'));
+  });
+
+  it('un código inválido o ya usado no abre sesión', async () => {
+    const codigo = crypto.randomBytes(32).toString('hex');
+    codigosPortal.set(codigo, { sub: '83', username: 'bascula@colbeef.com', name: 'Báscula', email: null });
+    assert.equal((await api(null, 'post', '/auth/sso/workcolbeef', { code: codigo })).status, 200);
+    assert.equal((await api(null, 'post', '/auth/sso/workcolbeef', { code: codigo })).status, 401, 'el código es de un solo uso');
+    assert.equal((await api(null, 'post', '/auth/sso/workcolbeef', { code: 'corto' })).status, 400);
+  });
+
+  it('un usuario del portal sin acceso aprovisionado no puede ingresar', async () => {
+    const r = await ingresar({ sub: '777', username: 'sin.acceso@colbeef.com' });
+    assert.equal(r.status, 403);
+  });
+
+  it('vincula una cuenta local existente por usuario y conserva su vínculo', async () => {
+    const local = await usuarioCon([PERMISOS.HISTORIAL_VER]);
+    const r = await ingresar({ sub: '501', username: local.usuario });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.body.usuario.id, local.id);
+    const otro = await ingresar({ sub: '502', username: local.usuario });
+    assert.equal(otro.status, 403, 'una cuenta ya vinculada no se entrega a otra identidad del portal');
+    const choque = await aprovisionar({ workcolbeef_user_id: '502', username: local.usuario, name: 'Otro', role: 'OPERADOR' });
+    assert.equal(choque.status, 409);
+  });
+
+  it('cambiar el rol o quitar el acceso desde el portal cierra las sesiones abiertas', async () => {
+    const sesion = (await ingresar({ sub: '83', username: 'bascula@colbeef.com' })).body.token as string;
+    const supervisor = await aprovisionar({ workcolbeef_user_id: '83', username: 'bascula@colbeef.com', name: 'Báscula', role: 'SUPERVISOR' });
+    assert.equal(supervisor.body.role, 'SUPERVISOR');
+    assert.equal((await api(sesion, 'get', '/auth/me')).status, 401);
+
+    const nueva = await ingresar({ sub: '83', username: 'bascula@colbeef.com' });
+    assert.equal(nueva.body.usuario.rol, 'SUPERVISOR');
+    const baja = await aprovisionar({ workcolbeef_user_id: '83', username: 'bascula@colbeef.com', name: 'Báscula', role: 'SUPERVISOR', active: false });
+    assert.equal(baja.status, 200, baja.text);
+    assert.equal(baja.body.active, false);
+    assert.equal((await api(nueva.body.token, 'get', '/auth/me')).status, 401);
+    assert.equal((await ingresar({ sub: '83', username: 'bascula@colbeef.com' })).status, 403);
+  });
+
+  it('no permite que el portal deje la aplicación sin administrador', async () => {
+    const vincular = await aprovisionar({ workcolbeef_user_id: '1', username: 'admin', name: 'Administrador', role: 'ADMIN' });
+    assert.equal(vincular.status, 200, vincular.text);
+    const bajarAdmin = await aprovisionar({ workcolbeef_user_id: '1', username: 'admin', name: 'Administrador', role: 'OPERADOR' });
+    assert.equal(bajarAdmin.status, 409);
+    assert.equal((await api(null, 'post', '/auth/login', { usuario: 'admin', password: PASSWORD_ADMIN })).status, 200, 'el respaldo local sigue funcionando');
   });
 });

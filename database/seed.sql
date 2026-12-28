@@ -8,13 +8,14 @@ INSERT INTO permisos (codigo, descripcion) VALUES
   ('novedades.registrar', 'Registrar novedades de báscula'),
   ('cierre.confirmar',    'Confirmar el cierre diario'),
   ('cierre.reabrir',      'Reabrir cierres confirmados'),
+  ('cierre.editar_confirmado', 'Editar los datos de días con cierre confirmado sin reabrirlos'),
   ('indicadores.ver',     'Consultar indicadores'),
   ('historial.ver',       'Visualizar información histórica'),
   ('reportes.descargar',  'Descargar reportes'),
   ('configuracion.admin', 'Administrar configuración, usuarios, importación y auditoría')
 ON DUPLICATE KEY UPDATE descripcion = VALUES(descripcion);
 DELETE FROM permisos WHERE codigo NOT IN (
-  'operacion.registrar','operacion.editar','novedades.registrar','cierre.confirmar','cierre.reabrir',
+  'operacion.registrar','operacion.editar','novedades.registrar','cierre.confirmar','cierre.reabrir','cierre.editar_confirmado',
   'indicadores.ver','historial.ver','reportes.descargar','configuracion.admin');
 
 INSERT INTO roles (codigo, nombre) VALUES

@@ -1,9 +1,10 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { PERMISOS, PERMISOS_VER_JORNADA, type Permiso } from '@corrales/shared';
 import { useSesion } from './auth/Sesion';
 import { Layout, SECCIONES_DIA } from './componentes/Layout';
 import { CambioPasswordObligatorio, CuentaPage } from './paginas/CuentaPage';
+import { EntradaWorkColbeefPage, RUTA_ENTRADA_WORKCOLBEEF } from './paginas/EntradaWorkColbeefPage';
 import { JornadaPage } from './paginas/JornadaPage';
 import { LoginPage } from './paginas/LoginPage';
 
@@ -41,6 +42,8 @@ function ConPermiso({ permisos, children }: { permisos: Permiso[]; children: Rea
 
 export function App() {
   const { usuario, cargando } = useSesion();
+  const { pathname } = useLocation();
+  if (pathname === RUTA_ENTRADA_WORKCOLBEEF) return <EntradaWorkColbeefPage />;
   if (cargando) return <p className="cargando cargando--pantalla">Cargando…</p>;
   if (!usuario) return <LoginPage />;
   if (usuario.debeCambiarPassword) return <CambioPasswordObligatorio />;
