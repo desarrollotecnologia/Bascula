@@ -75,6 +75,7 @@ export const useLotesPesajeSirt = (fecha: string) =>
     queryKey: claves.lotesPesaje(fecha),
     queryFn: () => api<ConsultaLotesPesajeSirt>(`/sirt/lotes-pesaje?fecha=${fecha}`),
     refetchInterval: 10_000,
+    refetchIntervalInBackground: true,
     refetchOnWindowFocus: true,
   });
 

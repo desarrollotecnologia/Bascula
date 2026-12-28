@@ -24,6 +24,10 @@ function obtenerPool(): Pool {
       connectionTimeoutMillis: 8_000,
       idleTimeoutMillis: 30_000,
     });
+    // Sin este manejador, un corte de SIRT en una conexión libre tumba todo el servidor.
+    poolSirt.on('error', (err) => {
+      console.error('SIRT cerró una conexión inactiva:', err.message);
+    });
   }
   return poolSirt;
 }

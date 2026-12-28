@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { LotePesajeSirt } from '@corrales/shared';
 import { useLotesPesajeSirt } from '../api/jornadas';
 import { Campo } from '../componentes/Campos';
 import { Kpi } from '../componentes/Kpi';
@@ -7,6 +8,53 @@ import { entero } from '../utilidades/formato';
 
 const SIN_NOMBRE = 'Sin nombre en SIRT';
 const nombre = (valor: string | null) => valor?.trim() || SIN_NOMBRE;
+
+function TarjetaLote({ lote }: { lote: LotePesajeSirt }) {
+  const faltan = Math.max(0, lote.animales - lote.pesados);
+  const pesadosCodigos = lote.codigos.filter((c) => !c.disponible).length;
+  return (
+    <article className={`lote-pesaje ${lote.pesados > 0 ? 'lote-pesaje--parcial' : ''} ${lote.codigos.length === 0 ? 'lote-pesaje--sin-codigo' : ''}`}>
+      <header className="lote-pesaje__cabecera">
+        <p className="lote-pesaje__lote">Lote {lote.lote}</p>
+        <p className="lote-pesaje__hora">{lote.horaIngreso ?? 'Sin hora'}</p>
+      </header>
+      <p className="lote-pesaje__propietario">{nombre(lote.propietario)}</p>
+      <div className="lote-pesaje__sexos">
+        <div className="lote-pesaje__sexo lote-pesaje__sexo--macho">
+          <span>Machos</span>
+          <strong>{entero(lote.machosPorPesar)}</strong>
+        </div>
+        <div className="lote-pesaje__sexo lote-pesaje__sexo--hembra">
+          <span>Hembras</span>
+          <strong>{entero(lote.hembrasPorPesar)}</strong>
+        </div>
+      </div>
+      <p className="lote-pesaje__avance">
+        {lote.pesados > 0
+          ? `Faltan ${entero(faltan)} de ${entero(lote.animales)} · ya pesados ${entero(lote.pesados)}`
+          : `${entero(lote.animales)} reses · ninguna pesada todavía`}
+      </p>
+      {lote.codigos.length === 0 ? (
+        <p className="lote-pesaje__sin-codigo">SIRT todavía no asignó códigos a este lote.</p>
+      ) : (
+        <div className="lote-pesaje__codigos">
+          <p className="lote-pesaje__codigos-titulo">
+            Códigos
+            <span>{pesadosCodigos} pesados · {lote.codigos.length - pesadosCodigos} faltan</span>
+          </p>
+          <ul>
+            {lote.codigos.map((c) => (
+              <li key={c.codigo} className={c.disponible ? undefined : 'lote-pesaje__codigo--pesado'}>
+                <strong>{c.codigo}</strong>
+                <small>{c.disponible ? 'Por pesar' : `Pesado${c.sexo ? ` · ${c.sexo}` : ''}${c.peso !== null ? ` · ${entero(c.peso)} kg` : ''}`}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </article>
+  );
+}
 
 export function CorralerosPage() {
   const { fecha, cambiar } = useFechaTrabajo();
@@ -24,9 +72,12 @@ export function CorralerosPage() {
     );
   }, [lotes, busqueda]);
 
+  const sinCodigo = filtrados.filter((l) => l.codigos.length === 0);
+  const conCodigo = filtrados.filter((l) => l.codigos.length > 0);
   const machos = filtrados.reduce((s, l) => s + l.machosPorPesar, 0);
   const hembras = filtrados.reduce((s, l) => s + l.hembrasPorPesar, 0);
   const porPesar = filtrados.reduce((s, l) => s + Math.max(0, l.animales - l.pesados), 0);
+  const resesSinCodigo = sinCodigo.reduce((s, l) => s + l.animales, 0);
 
   return (
     <div className="analisis">
@@ -47,17 +98,29 @@ export function CorralerosPage() {
 
       <p className="ayuda-corrales">
         Lotes de ingreso de esta fecha que todavía tienen reses sin peso en pie. Los números grandes son los machos y las hembras que faltan por pesar.
-        Debajo van los códigos que SIRT reservó para el lote. Cuando una res se pesa, su código queda marcado como pesado, con el sexo y el peso que registró SIRT.
+        Abajo quedan los lotes a los que SIRT todavía no les asignó código. Cuando una res se pesa, su código queda marcado como pesado, con el sexo y el peso que registró SIRT.
         La lista se actualiza sola cada 10 segundos.
       </p>
 
       {consulta.isPending && <p className="cargando">Consultando lotes en SIRT…</p>}
-      {consulta.isError && <div className="banner banner--error" role="alert">{(consulta.error as Error).message}</div>}
+      {consulta.isError && (
+        <div className="banner banner--error" role="alert">
+          {(consulta.error as Error).message}
+          {consulta.data ? ' Se sigue mostrando la última consulta que sí llegó.' : ''}
+        </div>
+      )}
+      {consulta.data && !consulta.isError && (
+        <p className="ayuda-corrales">
+          Última consulta a SIRT: {new Date(consulta.data.consultadoEn).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+          {consulta.isFetching ? ' · actualizando…' : ''}
+        </p>
+      )}
 
       {consulta.data && (
         <>
           <div className="kpis">
             <Kpi icono="corrales" etiqueta="Lotes por pesar" valor={entero(filtrados.length)} />
+            <Kpi icono="alerta" etiqueta="Lotes sin código" valor={entero(sinCodigo.length)} detalle={`${entero(resesSinCodigo)} reses`} tono="alerta" />
             <Kpi icono="bovino" etiqueta="Reses por pesar" valor={entero(porPesar)} />
             <Kpi icono="bovino" etiqueta="Machos por pesar" valor={entero(machos)} tono="info" />
             <Kpi icono="bovino" etiqueta="Hembras por pesar" valor={entero(hembras)} tono="marca" />
@@ -77,56 +140,31 @@ export function CorralerosPage() {
             </div>
 
             {filtrados.length === 0 ? (
-              <p className="vacio">No hay lotes pendientes de pesaje para esa fecha.</p>
+              <p className="vacio">{busqueda.trim() ? 'Ningún lote coincide con la búsqueda.' : 'No hay lotes pendientes de pesaje para esa fecha.'}</p>
             ) : (
-              <div className="lotes-pesaje">
-                {filtrados.map((l) => {
-                  const faltan = Math.max(0, l.animales - l.pesados);
-                  const pesadosCodigos = l.codigos.filter((c) => !c.disponible).length;
-                  return (
-                    <article key={l.lote} className={`lote-pesaje ${l.pesados > 0 ? 'lote-pesaje--parcial' : ''}`}>
-                      <header className="lote-pesaje__cabecera">
-                        <p className="lote-pesaje__lote">Lote {l.lote}</p>
-                        <p className="lote-pesaje__hora">{l.horaIngreso ?? 'Sin hora'}</p>
-                      </header>
-                      <p className="lote-pesaje__propietario">{nombre(l.propietario)}</p>
-                      <div className="lote-pesaje__sexos">
-                        <div className="lote-pesaje__sexo lote-pesaje__sexo--macho">
-                          <span>Machos</span>
-                          <strong>{entero(l.machosPorPesar)}</strong>
-                        </div>
-                        <div className="lote-pesaje__sexo lote-pesaje__sexo--hembra">
-                          <span>Hembras</span>
-                          <strong>{entero(l.hembrasPorPesar)}</strong>
-                        </div>
-                      </div>
-                      <p className="lote-pesaje__avance">
-                        {l.pesados > 0
-                          ? `Faltan ${entero(faltan)} de ${entero(l.animales)} · ya pesados ${entero(l.pesados)}`
-                          : `${entero(l.animales)} reses · ninguna pesada todavía`}
-                      </p>
-                      {l.codigos.length === 0 ? (
-                        <p className="lote-pesaje__sin-codigo">SIRT todavía no asignó códigos a este lote.</p>
-                      ) : (
-                        <div className="lote-pesaje__codigos">
-                          <p className="lote-pesaje__codigos-titulo">
-                            Códigos
-                            <span>{pesadosCodigos} pesados · {l.codigos.length - pesadosCodigos} faltan</span>
-                          </p>
-                          <ul>
-                            {l.codigos.map((c) => (
-                              <li key={c.codigo} className={c.disponible ? undefined : 'lote-pesaje__codigo--pesado'}>
-                                <strong>{c.codigo}</strong>
-                                <small>{c.disponible ? 'Por pesar' : `Pesado${c.sexo ? ` · ${c.sexo}` : ''}${c.peso !== null ? ` · ${entero(c.peso)} kg` : ''}`}</small>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
+              <>
+                <section className="apartado-codigos">
+                  <h2 className="seccion-titulo">Con código asignado <span className="contador">{conCodigo.length}</span></h2>
+                  {conCodigo.length === 0 ? (
+                    <p className="vacio">{busqueda.trim() ? 'Ningún lote de esta búsqueda tiene código asignado.' : 'Ningún lote pendiente tiene código asignado todavía.'}</p>
+                  ) : (
+                    <div className="lotes-pesaje">
+                      {conCodigo.map((l) => <TarjetaLote key={l.lote} lote={l} />)}
+                    </div>
+                  )}
+                </section>
+
+                <section className="apartado-codigos">
+                  <h2 className="seccion-titulo">Sin código asignado <span className="contador">{sinCodigo.length}</span></h2>
+                  {sinCodigo.length === 0 ? (
+                    <p className="vacio">{busqueda.trim() ? 'Ningún lote de esta búsqueda está sin código.' : 'Todos los lotes pendientes ya tienen código asignado.'}</p>
+                  ) : (
+                    <div className="lotes-pesaje">
+                      {sinCodigo.map((l) => <TarjetaLote key={l.lote} lote={l} />)}
+                    </div>
+                  )}
+                </section>
+              </>
             )}
           </section>
         </>

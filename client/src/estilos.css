@@ -402,6 +402,9 @@ textarea.entrada { resize: vertical; }
 .lotes-pesaje { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .lote-pesaje { border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px; background: #fff; display: grid; gap: 10px; }
 .lote-pesaje--parcial { border-color: #e2b15a; background: #fffaf1; }
+.lote-pesaje--sin-codigo { border-color: #e2b15a; background: #fffaf1; }
+.apartado-codigos + .apartado-codigos { margin-top: 22px; }
+.apartado-codigos .seccion-titulo { display: flex; align-items: center; gap: 8px; }
 .lote-pesaje__cabecera { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .lote-pesaje__lote { font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
 .lote-pesaje__hora { color: var(--tinta-3); font-weight: 600; font-variant-numeric: tabular-nums; }
