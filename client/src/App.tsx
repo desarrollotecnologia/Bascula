@@ -9,6 +9,9 @@ import { LoginPage } from './paginas/LoginPage';
 
 const InicioPage = lazy(() => import('./paginas/InicioPage').then((m) => ({ default: m.InicioPage })));
 const IndicadoresPage = lazy(() => import('./paginas/IndicadoresPage').then((m) => ({ default: m.IndicadoresPage })));
+const CorralesPage = lazy(() => import('./paginas/CorralesPage').then((m) => ({ default: m.CorralesPage })));
+const PermanenciaPage = lazy(() => import('./paginas/PermanenciaPage').then((m) => ({ default: m.PermanenciaPage })));
+const CorralerosPage = lazy(() => import('./paginas/CorralerosPage').then((m) => ({ default: m.CorralerosPage })));
 const HistorialPage = lazy(() => import('./paginas/HistorialPage').then((m) => ({ default: m.HistorialPage })));
 const ReportesPage = lazy(() => import('./paginas/ReportesPage').then((m) => ({ default: m.ReportesPage })));
 const ConfiguracionPage = lazy(() => import('./paginas/ConfiguracionPage').then((m) => ({ default: m.ConfiguracionPage })));
@@ -49,6 +52,9 @@ export function App() {
         {SECCIONES_DIA.map((s) => (
           <Route key={s} path={`/${s}/:fecha?`} element={<ConPermiso permisos={PERMISOS_VER_JORNADA}><JornadaPage seccion={s} /></ConPermiso>} />
         ))}
+        <Route path="/corrales" element={<ConPermiso permisos={PERMISOS_VER_JORNADA}><CorralesPage /></ConPermiso>} />
+        <Route path="/permanencia" element={<ConPermiso permisos={PERMISOS_VER_JORNADA}><PermanenciaPage /></ConPermiso>} />
+        <Route path="/corraleros" element={<ConPermiso permisos={PERMISOS_VER_JORNADA}><CorralerosPage /></ConPermiso>} />
         <Route path="/indicadores" element={<ConPermiso permisos={[PERMISOS.INDICADORES_VER]}><IndicadoresPage /></ConPermiso>} />
         <Route path="/historial" element={<ConPermiso permisos={[PERMISOS.HISTORIAL_VER]}><HistorialPage /></ConPermiso>} />
         <Route path="/reportes" element={<ConPermiso permisos={[PERMISOS.REPORTES_DESCARGAR]}><ReportesPage /></ConPermiso>} />

@@ -67,6 +67,76 @@ export interface ResultadoApartadosSirt {
   total: number;
 }
 
+/** Res activa en un corral de SIRT, con los dos nombres que SIRT guarda para esa res. */
+export interface AnimalCorralSirt {
+  codigo: string;
+  /** Número del corral en SIRT (`corral.numeracion`), p. ej. 43, 44, 46. */
+  corral: string;
+  /** Nombre del corral en SIRT (`corral.identificacion`), p. ej. R-43, C-02. */
+  nombreCorral: string;
+  tipoCorral: string | null;
+  /** Propietario del ingreso (`informacion_ingreso_detalle.id_propietario`). */
+  propietarioIngreso: string | null;
+  /** Empresa asociada a la res (`producto_empresa`). Puede diferir del propietario del ingreso. */
+  empresaRes: string | null;
+  fechaIngreso: string;
+  horaIngreso: string | null;
+}
+
+export interface ConsultaCorralesSirt {
+  consultadoEn: string;
+  animales: AnimalCorralSirt[];
+}
+
+/** Res pesada que aún no está en plan de faena y lleva 24 h o más, con la misma regla del cierre. */
+export interface AnimalPermanenciaSirt {
+  codigo: string;
+  horas: number;
+  tramo: '24' | '48';
+  /** Número del corral actual. */
+  corral: string | null;
+  nombreCorral: string | null;
+  propietarioIngreso: string | null;
+  empresaRes: string | null;
+  ingreso: string | null;
+}
+
+export interface ConsultaPermanenciaSirt {
+  fecha: string;
+  consultadoEn: string;
+  animales: AnimalPermanenciaSirt[];
+}
+
+/** Código reservado en SIRT para una res del lote. `disponible` = todavía no se ha pesado. */
+export interface CodigoLotePesajeSirt {
+  codigo: string;
+  disponible: boolean;
+  /** Sexo registrado en SIRT al pesar. Antes del pesaje viene vacío. */
+  sexo: string | null;
+  peso: number | null;
+}
+
+/** Lote de ingreso de SIRT que todavía tiene reses sin peso en pie. */
+export interface LotePesajeSirt {
+  lote: number;
+  propietario: string | null;
+  horaIngreso: string | null;
+  animales: number;
+  pesados: number;
+  machos: number;
+  hembras: number;
+  machosPorPesar: number;
+  hembrasPorPesar: number;
+  /** Códigos del lote, en el orden de SIRT. Antes del pesaje no están ligados a macho o hembra. */
+  codigos: CodigoLotePesajeSirt[];
+}
+
+export interface ConsultaLotesPesajeSirt {
+  fecha: string;
+  consultadoEn: string;
+  lotes: LotePesajeSirt[];
+}
+
 export interface Jornada extends CierreDiario {
   id: number;
   fecha: string;

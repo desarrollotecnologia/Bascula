@@ -38,6 +38,9 @@ const GRUPOS: { titulo?: string; items: ItemMenu[] }[] = [
               : { valor: '✓', tipo: 'ok' },
       },
       { id: 'apartado', titulo: 'Apartado de corrales', icono: 'apartado', ruta: (f) => `/apartado/${f}`, permisos: PERMISOS_VER_JORNADA, contador: (d) => (d.apartados.length ? { valor: String(d.apartados.length), tipo: 'neutro' } : null) },
+      { id: 'corrales', titulo: 'Corrales actuales', icono: 'corrales', ruta: () => '/corrales', permisos: PERMISOS_VER_JORNADA },
+      { id: 'corraleros', titulo: 'Lotes por pesar', icono: 'bovino', ruta: () => '/corraleros', permisos: PERMISOS_VER_JORNADA },
+      { id: 'permanencia', titulo: 'Permanencia en corrales', icono: 'tiempos', ruta: () => '/permanencia', permisos: PERMISOS_VER_JORNADA },
       { id: 'tiempos', titulo: 'Control de tiempos', icono: 'tiempos', ruta: (f) => `/tiempos/${f}`, permisos: PERMISOS_VER_JORNADA, contador: (d) => (d.tiempos.length ? { valor: String(d.tiempos.length), tipo: 'neutro' } : null) },
       { id: 'paradas', titulo: 'Paradas operativas', icono: 'paradas', ruta: (f) => `/paradas/${f}`, permisos: PERMISOS_VER_JORNADA, contador: (d) => (d.paradas.length ? { valor: String(d.paradas.length), tipo: 'neutro' } : null) },
       {

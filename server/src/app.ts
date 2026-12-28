@@ -14,6 +14,7 @@ import { rutasImportacion } from './modulos/importacion/rutas';
 import { rutasIndicadores, rutasNovedades } from './modulos/indicadores/rutas';
 import { rutasJornadas } from './modulos/jornadas/rutas';
 import { rutasReportes } from './modulos/reportes/rutas';
+import { rutasSirt } from './modulos/sirt/rutas';
 import { rutasUsuarios } from './modulos/usuarios/rutas';
 
 z.config(z.locales.es());
@@ -49,6 +50,7 @@ export function crearApp() {
     res.json(await obtenerCatalogos());
   });
   api.use('/jornadas', rutasJornadas);
+  api.use('/sirt', rutasSirt);
   api.use('/indicadores', rutasIndicadores);
   api.use('/novedades', rutasNovedades);
   api.use('/reportes', rutasReportes);

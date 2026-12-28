@@ -17,6 +17,9 @@ import type {
   RegistroAuditoria,
   ResultadoValidacion,
   ResumenDiaMes,
+  ConsultaCorralesSirt,
+  ConsultaLotesPesajeSirt,
+  ConsultaPermanenciaSirt,
   ResultadoApartadosSirt,
   SeguimientoNovedades,
   TiempoFranja,
@@ -33,6 +36,9 @@ export const claves = {
   configuracion: (fecha: string) => ['configuracion', fecha] as const,
   periodo: (desde: string, hasta: string) => ['periodo', desde, hasta] as const,
   anio: (anio: string) => ['anio', anio] as const,
+  corrales: ['corrales-sirt'] as const,
+  permanencia: (fecha: string) => ['permanencia-sirt', fecha] as const,
+  lotesPesaje: (fecha: string) => ['lotes-pesaje-sirt', fecha] as const,
 };
 
 /** Tras cualquier cambio en una jornada se recalculan sus indicadores y los consolidados que dependen de ella. */
@@ -57,6 +63,20 @@ export const useJornada = (fecha: string, habilitado = true) =>
   useQuery({ queryKey: claves.jornada(fecha), queryFn: () => api<DetalleJornada>(`/jornadas/${fecha}`), enabled: habilitado });
 
 export const traerDatosSirt = (fecha: string) => api<DatosSirtDia>(`/jornadas/${fecha}/sirt`);
+
+export const useCorralesSirt = () =>
+  useQuery({ queryKey: claves.corrales, queryFn: () => api<ConsultaCorralesSirt>('/sirt/corrales'), refetchOnWindowFocus: true });
+
+export const usePermanenciaSirt = (fecha: string) =>
+  useQuery({ queryKey: claves.permanencia(fecha), queryFn: () => api<ConsultaPermanenciaSirt>(`/sirt/permanencia?fecha=${fecha}`) });
+
+export const useLotesPesajeSirt = (fecha: string) =>
+  useQuery({
+    queryKey: claves.lotesPesaje(fecha),
+    queryFn: () => api<ConsultaLotesPesajeSirt>(`/sirt/lotes-pesaje?fecha=${fecha}`),
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true,
+  });
 
 /** Trae los lotes de apartado de SIRT al servidor: inserta los que falten y actualiza cava/hora de los ya importados (idempotente: nunca duplica). */
 export const importarApartadosSirt = (fecha: string) =>

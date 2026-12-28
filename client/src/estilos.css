@@ -397,7 +397,36 @@ textarea.entrada { resize: vertical; }
 @media (max-width: 599px) { .captura__acciones > .boton { flex: 1; } }
 
 .barra-filtros { display: grid; grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(140px, 1fr)) auto; gap: 12px; align-items: end; }
-@media (max-width: 767px) { .barra-filtros { grid-template-columns: 1fr 1fr; } .barra-filtros > :first-child { grid-column: 1 / -1; } }
+.barra-filtros--corrales { grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr) auto; margin-bottom: 14px; }
+.barra-filtros--corraleros { grid-template-columns: minmax(220px, 1fr); margin-bottom: 14px; }
+.lotes-pesaje { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.lote-pesaje { border: 1px solid var(--linea); border-radius: var(--radio); padding: 16px; background: #fff; display: grid; gap: 10px; }
+.lote-pesaje--parcial { border-color: #e2b15a; background: #fffaf1; }
+.lote-pesaje__cabecera { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.lote-pesaje__lote { font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1; }
+.lote-pesaje__hora { color: var(--tinta-3); font-weight: 600; font-variant-numeric: tabular-nums; }
+.lote-pesaje__propietario { font-size: 16px; font-weight: 650; line-height: 1.25; }
+.lote-pesaje__sexos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lote-pesaje__sexo { border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; }
+.lote-pesaje__sexo span { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.lote-pesaje__sexo strong { font-size: 36px; line-height: 1; font-variant-numeric: tabular-nums; }
+.lote-pesaje__sexo--macho { background: var(--info-suave); color: var(--info); }
+.lote-pesaje__sexo--hembra { background: var(--marca-suave); color: var(--marca); }
+.lote-pesaje__avance { margin: 0; color: var(--tinta-2); font-size: 13.5px; }
+.lote-pesaje__sin-codigo { margin: 0; color: var(--alerta); font-size: 13.5px; font-weight: 600; }
+.lote-pesaje__codigos-titulo { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--tinta-2); display: flex; justify-content: space-between; }
+.lote-pesaje__codigos ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 6px; }
+.lote-pesaje__codigos li { font-variant-numeric: tabular-nums; background: var(--fondo); border-radius: 8px; padding: 7px 8px; text-align: center; display: grid; gap: 2px; }
+.lote-pesaje__codigos li strong { font-size: 15px; }
+.lote-pesaje__codigos li small { color: var(--tinta-3); font-size: 11.5px; font-weight: 600; }
+.lote-pesaje__codigo--pesado { background: var(--ok-suave); color: var(--ok); }
+.lote-pesaje__codigo--pesado small { color: var(--ok); }
+.ayuda-corrales { margin: 0 0 14px; color: var(--tinta-2); font-size: 13.5px; }
+.filtro-check { display: flex; align-items: center; gap: 8px; min-height: 38px; font-size: 13.5px; color: var(--tinta-2); }
+@media (max-width: 767px) {
+  .barra-filtros, .barra-filtros--corrales { grid-template-columns: 1fr; }
+  .barra-filtros > :first-child { grid-column: 1 / -1; }
+}
 
 /* ============================================================
    Botones
