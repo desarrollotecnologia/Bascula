@@ -1,11 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type {
-  AnalisisImportacion,
-  ImportacionRegistrada,
-  OpcionesAnalisis,
   PaginaAuditoria,
   Permiso,
-  ResultadoImportacion,
   RolResumen,
   UsuarioAdmin,
 } from '@corrales/shared';
@@ -14,7 +10,6 @@ import { api } from './cliente';
 export const clavesAdmin = {
   usuarios: ['admin', 'usuarios'] as const,
   roles: ['admin', 'roles'] as const,
-  importaciones: ['admin', 'importaciones'] as const,
   auditoria: (f: Record<string, string>) => ['admin', 'auditoria', f] as const,
 };
 
@@ -39,15 +34,3 @@ export const useAuditoria = (f: Record<string, string>) =>
     queryFn: () => api<PaginaAuditoria>(`/auditoria?${new URLSearchParams(Object.entries(f).filter(([, v]) => v))}`),
     placeholderData: keepPreviousData,
   });
-
-export const useImportaciones = () =>
-  useQuery({ queryKey: clavesAdmin.importaciones, queryFn: () => api<ImportacionRegistrada[]>('/importacion') });
-
-export const analizarExcel = (archivo: File, opciones: OpcionesAnalisis) =>
-  api<AnalisisImportacion>(`/importacion/analizar?opciones=${encodeURIComponent(JSON.stringify(opciones))}`, {
-    metodo: 'POST',
-    binario: archivo,
-    encabezados: { 'x-nombre-archivo': encodeURIComponent(archivo.name) },
-  });
-
-export const confirmarImportacion = (token: string) => api<ResultadoImportacion>('/importacion/confirmar', { metodo: 'POST', cuerpo: { token } });

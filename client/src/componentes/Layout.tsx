@@ -71,7 +71,6 @@ const GRUPOS: { titulo?: string; items: ItemMenu[] }[] = [
     items: [
       { id: 'configuracion', titulo: 'Configuración', icono: 'configuracion', ruta: () => '/configuracion', permisos: [PERMISOS.CONFIGURACION_ADMIN] },
       { id: 'usuarios', titulo: 'Usuarios y roles', icono: 'usuarios', ruta: () => '/usuarios', permisos: [PERMISOS.CONFIGURACION_ADMIN] },
-      { id: 'importacion', titulo: 'Importar Excel', icono: 'importar', ruta: () => '/importacion', permisos: [PERMISOS.CONFIGURACION_ADMIN] },
       { id: 'auditoria', titulo: 'Auditoría', icono: 'auditoria', ruta: () => '/auditoria', permisos: [PERMISOS.CONFIGURACION_ADMIN] },
     ],
   },

@@ -17,7 +17,6 @@ const HistorialPage = lazy(() => import('./paginas/HistorialPage').then((m) => (
 const ReportesPage = lazy(() => import('./paginas/ReportesPage').then((m) => ({ default: m.ReportesPage })));
 const ConfiguracionPage = lazy(() => import('./paginas/ConfiguracionPage').then((m) => ({ default: m.ConfiguracionPage })));
 const UsuariosPage = lazy(() => import('./paginas/UsuariosPage').then((m) => ({ default: m.UsuariosPage })));
-const ImportacionPage = lazy(() => import('./paginas/ImportacionPage').then((m) => ({ default: m.ImportacionPage })));
 const AuditoriaPage = lazy(() => import('./paginas/AuditoriaPage').then((m) => ({ default: m.AuditoriaPage })));
 
 /** Enlaces guardados con la estructura anterior (/jornada/:fecha/:seccion). */
@@ -63,7 +62,6 @@ export function App() {
         <Route path="/reportes" element={<ConPermiso permisos={[PERMISOS.REPORTES_DESCARGAR]}><ReportesPage /></ConPermiso>} />
         <Route path="/configuracion" element={<ConPermiso permisos={admin}><ConfiguracionPage /></ConPermiso>} />
         <Route path="/usuarios" element={<ConPermiso permisos={admin}><UsuariosPage /></ConPermiso>} />
-        <Route path="/importacion" element={<ConPermiso permisos={admin}><ImportacionPage /></ConPermiso>} />
         <Route path="/auditoria" element={<ConPermiso permisos={admin}><AuditoriaPage /></ConPermiso>} />
         <Route path="/cuenta" element={<CuentaPage />} />
         <Route path="/jornada/:fecha?/:seccion?" element={<RedireccionJornada />} />
