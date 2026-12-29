@@ -1,189 +1,129 @@
-# Manual de usuario — Control Operativo de Báscula y Corrales
+# Manual general — Control Operativo de Báscula y Corrales
 
-Este manual explica cómo registrar y consultar la operación diaria de báscula y corrales en el aplicativo que
-reemplaza el libro de Excel «CIERRE DIARIO OPERACION BASCULA CORRALES».
+Este manual describe el aplicativo que reemplaza el libro de Excel «CIERRE DIARIO OPERACION BASCULA CORRALES». Sirve para cualquier persona que use el sistema. Los pasos propios de cada rol están en:
 
-## 1. Ingreso y sesión
+- [Manual del operador de báscula](manual-operador.md)
+- [Manual del supervisor de corrales](manual-supervisor.md)
+- [Manual del administrador](manual-administrador.md)
 
-- Ingrese con el usuario y la contraseña que le entregó el administrador.
-- **Primer ingreso:** la contraseña asignada por el administrador es temporal. El aplicativo le pedirá cambiarla antes
-  de mostrar cualquier otra pantalla.
-- **Política de contraseñas:** mínimo 8 caracteres, con al menos una letra y un número.
-- **Cierre por inactividad:** tras 30 minutos sin actividad la sesión se cierra en todas las pestañas abiertas.
-  Lo que no se guardó se pierde, así que guarde antes de retirarse del equipo.
-- **Intentos fallidos:** después de 10 intentos fallidos con el mismo usuario hay que esperar 15 minutos.
-- **Mi cuenta** (ícono de llave en la parte superior): muestra sus datos y permisos, y permite cambiar su contraseña.
-  Al cambiarla, las demás sesiones abiertas con su usuario se cierran.
+## 1. Para qué sirve
 
-## 2. Permisos
+El aplicativo registra la operación diaria de báscula y corrales, consulta en SIRT la ocupación y el pesaje, calcula los indicadores y permite confirmar el cierre de cada día.
 
-Cada usuario tiene un rol, y cada rol tiene una combinación de estos 10 permisos independientes. El menú solo muestra
-lo que su rol permite.
+Con él se puede:
 
-| Permiso | Permite |
+- diligenciar el cierre diario, el apartado de corrales, el control de tiempos, las paradas y las novedades de báscula;
+- ver las reses que están en corrales, las que llevan 24 horas o más y los lotes que faltan por pesar;
+- consultar indicadores, historial y reportes;
+- administrar usuarios, metas y auditoría, si el rol lo permite.
+
+## 2. Ingreso
+
+1. Abra la dirección del aplicativo.
+2. Escriba su usuario y su contraseña, y pulse **Ingresar**.
+3. Si el administrador le asignó una contraseña temporal, el aplicativo le pide cambiarla antes de mostrar cualquier otra pantalla.
+4. Si su ingreso está habilitado desde el portal, también puede usar **Ingresar desde WorkColbeef**.
+
+La contraseña debe tener mínimo 8 caracteres, con al menos una letra y un número.
+
+La sesión se cierra después de 30 minutos sin actividad. Mirar la pantalla no cuenta como actividad: si va a dejarla abierta en báscula, toque la pantalla o una tecla antes de que se cumplan los 30 minutos. Lo que no se haya guardado se pierde.
+
+Después de 10 intentos fallidos con el mismo usuario hay que esperar 15 minutos.
+
+El ícono de llave abre **Mi cuenta y contraseña**. Ahí puede ver sus datos y cambiar la contraseña. Al cambiarla se cierran las demás sesiones de su usuario.
+
+## 3. Menú y fecha
+
+El menú solo muestra las pantallas que su rol puede abrir. Arriba de las pantallas del día está la fecha de trabajo. Al cambiarla, las secciones del día usan esa misma fecha.
+
+Estados de un día:
+
+| Estado | Qué significa |
 | --- | --- |
-| Registrar operaciones | Diligenciar datos **vacíos** del cierre, tiempos, apartados y paradas |
-| Editar registros | **Cambiar o borrar** datos ya guardados |
-| Registrar novedades | Registrar novedades de báscula |
-| Confirmar cierre | Confirmar el cierre diario |
-| Reabrir cierres | Reabrir un día confirmado |
-| Editar días confirmados | Corregir los datos de un día confirmado sin reabrirlo (queda en la auditoría) |
-| Consultar indicadores | Pantalla de indicadores |
-| Visualizar historial | Consultar días anteriores, por día, mes, año o rango |
-| Descargar reportes | Los 8 reportes en Excel y PDF |
-| Administrar | Configuración, usuarios y roles, importación del Excel y auditoría |
+| Pendiente | El día no tiene ningún dato registrado |
+| En proceso | Tiene datos y todavía se puede modificar |
+| En proceso con inconsistencias | Tiene datos, pero hay una situación inusual que debe revisarse |
+| Confirmado | El cierre quedó revisado y bloqueado |
 
-Roles iniciales:
+A las 11:59 p. m., si el cierre automático está activo, el sistema intenta completar desde SIRT los campos vacíos del día y confirmarlo. Si falta un dato obligatorio, el día queda En proceso y hay que confirmarlo a mano.
 
-- **Operador:** registrar, editar, novedades, indicadores e historial.
-- **Supervisor:** lo mismo que el operador, más confirmar cierre y descargar reportes.
-- **Administrador:** todos los permisos.
+## 4. Pantallas
 
-Si un campo aparece bloqueado, su rol no tiene el permiso necesario para ese cambio. Por ejemplo, un usuario que solo
-puede registrar no puede modificar un valor que ya fue guardado.
+### Inicio
 
-## 3. Estados de un día
+Muestra el resumen del día seleccionado: pesados, apartados, velocidad, operatividad, tiempos y novedades. Desde aquí se entra a las secciones del día.
 
-| Estado | Significado |
-| --- | --- |
-| **Pendiente** | El día no tiene ningún dato registrado |
-| **En proceso** | Tiene datos y todavía se puede modificar |
-| **Confirmado** | El cierre fue revisado y confirmado: queda bloqueado. Para corregirlo hay que reabrirlo, salvo quien tenga «Editar días confirmados» |
+### Cierre diario
 
-Todos los días a las 11:59 p. m. el sistema intenta confirmar el día: llena desde SIRT los campos vacíos que SIRT
-conoce y lo confirma si no falta ningún dato obligatorio. Si falta alguno (por ejemplo, dinero en caja), el día queda
-En proceso y debe confirmarse manualmente.
+Equivale a la hoja de actividades del Excel: codificación inicial y final, pesados de ficho, pesados en pie, dinero en caja, animales con más de 24 h y de 48 h, pesados autorizados, total beneficio, cambios de pesos, minutos de calibración y observaciones.
 
-## 4. Operación del día
+- La codificación inicial se sugiere con la codificación final del día anterior más uno.
+- Los pesados llegados se calculan como total menos ficho.
+- **Traer de SIRT** llena los campos vacíos que SIRT conoce: codificación, pesados, animales de más de 24 h y de 48 h, y total beneficio. No reemplaza un valor que ya estaba guardado si su rol no puede editarlo.
+- Los errores en rojo impiden confirmar. Las inconsistencias en amarillo permiten confirmar si se escribe una justificación de al menos 10 caracteres.
+- **Enter** pasa al campo siguiente. Los cambios se guardan solos.
 
-Seleccione la fecha en la parte superior. El menú «Operación del día» tiene cinco secciones; el número junto a cada una
-indica registros o pendientes.
+### Apartado de corrales
 
-### 4.1 Cierre diario
+Registra la hora, los animales en caliente y en cava, y una observación. El total se calcula solo. La hora la escribe el operador: SIRT no entrega la hora de cierre del plan.
 
-Equivale a la hoja de actividades diarias del Excel: codificación inicial y final, pesados de ficho, pesados en pie
-total, dinero en caja, animales con más de 24 h y de 48 h, pesados autorizados, total beneficio, cambios de pesos,
-minutos de calibración y observaciones.
+**Traer de SIRT** agrega los lotes del plan de faena de esa fecha que todavía no están registrados, con la cantidad en cava. Si el lote ya estaba, actualiza la cantidad. Pulsarlo otra vez no duplica el lote.
 
-- La **codificación inicial** se sugiere a partir de la codificación final del día anterior más uno.
-- El aplicativo calcula automáticamente los pesados llegados (total − ficho), el rango de codificación
-  (final − inicial + 1) y los indicadores del día.
-- **Errores (rojo):** campos obligatorios vacíos o datos imposibles, como un total en pie menor que los de ficho.
-  Impiden confirmar.
-- **Inconsistencias (amarillo):** situaciones posibles pero inusuales, por ejemplo que el rango de codificación no
-  coincida con el total pesado o que la codificación inicial no siga al día anterior. Permiten confirmar si se escribe
-  una justificación.
-- En los días importados del Excel, los campos que no existían en el formato de origen se marcan
-  «No existía en el Excel de origen» y no se exigen.
+### Corrales actuales
 
-### 4.2 Apartado de corrales
+Consulta en vivo las reses que SIRT tiene marcadas en un corral. Muestra el número del corral, el nombre, el tipo, el propietario del ingreso y la empresa de la res. Esos dos nombres pueden ser distintos; cuando lo son, la fila queda resaltada.
 
-Registros de hora, animales en caliente y en cava, con su observación. El total del día se calcula solo.
+Se puede buscar, filtrar por corral y abrir un grupo para ver cada código. Quien puede descargar reportes también puede bajar este inventario en Excel o PDF.
 
-### 4.3 Control de tiempos
+### Lotes por pesar
 
-Una fila por franja horaria con animales del día, animales pesados, minutos de pesaje, minutos de no pesaje y
-observaciones. El aplicativo calcula los totales, los animales por minuto, la velocidad por hora y el cumplimiento
-frente a la meta. Ninguna franja puede sumar más minutos que su duración.
+Lista los lotes de ingreso de la fecha que todavía tienen reses sin peso en pie. Arriba van los lotes que ya tienen código. Abajo, en **Sin código asignado**, van los lotes a los que SIRT todavía no les asignó código.
 
-### 4.4 Paradas operativas
+En cada lote se ven los machos y las hembras que faltan por pesar. Cuando una res se pesa, su código queda marcado como pesado, con el sexo y el peso que registró SIRT. La lista se actualiza sola cada 10 segundos y muestra la hora de la última consulta.
 
-Paradas con tipo (mantenimiento, corrales, animales de emergencia, beneficio, otros), motivo, hora de inicio, duración
-y observaciones.
+### Permanencia en corrales
 
-### 4.5 Novedades de báscula
+Lista las reses pesadas en pie que todavía no están en un plan de faena y llevan 24 horas o más en la fecha seleccionada. Separa las que van entre 24 y 48 horas de las que pasan de 48 horas. Muestra el código, el corral y los dos nombres de SIRT.
 
-Seguimiento al pesaje de básculas de corrales: propietario, cuarentena, peso camionero, peso CBF, repesaje, número de
-animales y observaciones. Cada peso puede ser un valor, «ND» (no disponible) o «NO» (no aplica). El aplicativo calcula
-la diferencia en kg y el promedio por bovino, y alerta cuando se superan los límites configurados. Si registra una
-novedad igual a otra del mismo día, el aplicativo le pide confirmar antes de guardarla.
+### Control de tiempos
 
-### 4.6 Confirmar el cierre
+Una fila por franja horaria: animales del día, animales pesados, minutos de pesaje, minutos de no pesaje y observaciones. El aplicativo calcula los totales, la velocidad y el cumplimiento frente a la meta. Una franja no puede sumar más minutos que su duración.
 
-1. Pulse **Confirmar cierre**. Se muestra un resumen del día: totales, indicadores, errores e inconsistencias.
-2. Si hay errores, corríjalos primero.
-3. Si hay inconsistencias, escriba una justificación de al menos 10 caracteres.
-4. Confirme. El día queda **Confirmado** y bloqueado; la justificación se muestra en la parte superior del día.
+### Paradas operativas
 
-Para corregir un día confirmado, un usuario con permiso de reabrir pulsa **Reabrir jornada** y escribe el motivo.
+Registra paradas de mantenimiento, corrales, animales de emergencia, beneficio u otros motivos, con hora de inicio, duración y observación.
 
-### 4.7 Historial de cambios del día
+### Novedades de báscula
 
-Al final de cada día, «Historial de cambios» muestra quién cambió qué, cuándo, y el valor anterior y el nuevo.
+Registra el seguimiento al pesaje: propietario, cuarentena, peso camionero, peso CBF, repesaje, número de animales y observaciones. Cada peso puede ser un valor, ND o NO. El aplicativo calcula la diferencia y el promedio por bovino, y alerta cuando se superan los límites configurados. Si la novedad es igual a otra del mismo día, pide confirmación antes de guardarla.
 
-## 5. Análisis
+### Indicadores
 
-- **Inicio:** resumen del día seleccionado y gráficos de tendencia.
-- **Indicadores:** indicadores de un día, mes o periodo frente a las metas.
-- **Historial:** consulta por **día**, **mes**, **año** o **rango** de fechas (hasta 400 días). Muestra el estado de
-  cada día; al pulsar un día se abre su detalle.
-- **Reportes:** 8 reportes, cada uno descargable en Excel y en PDF para el rango de fechas elegido.
+Muestra los indicadores de un día, un mes o un periodo frente a las metas.
 
-| Reporte | Contenido |
-| --- | --- |
-| Cierre diario de operaciones | Actividades del cierre por día. Con un solo día incluye todo el detalle |
-| Consolidado mensual | Totales e indicadores de cada mes, con columna TOTAL |
-| Control de tiempos operativos | Pesaje por día y comportamiento por franja horaria |
-| Comportamiento de apartado de corrales | Registros de apartado y resumen por día |
-| Indicadores operativos | Indicadores diarios y del periodo frente a las metas |
-| Novedades de báscula | Pesos, diferencias y promedio por bovino |
-| Control de paradas | Paradas por tipo y motivo |
-| Informe general de operaciones | Resumen ejecutivo del periodo y días por atender |
+### Historial
 
-## 6. Administración
+Consulta el calendario por mes, año o rango. Cada día muestra los pesados y el estado. Al pulsar un día se abre su cierre.
 
-### 6.1 Configuración
+### Reportes
 
-Metas e indicadores: meta de pesaje por hora, meta diaria, meta de operatividad, fórmula de operatividad, fórmula de
-cumplimiento, diferencia principal de novedades y límites de diferencia. Cada valor tiene una fecha **vigente desde**:
-los días anteriores conservan el valor que tenían, y los posteriores se recalculan con el nuevo.
+Permite descargar 8 reportes en Excel o PDF para el rango elegido: cierre diario, consolidado mensual, control de tiempos, apartado de corrales, indicadores, novedades, paradas e informe general. La misma pantalla tiene vistas de resumen, detalle, paradas y diferencias de peso.
 
-### 6.2 Usuarios y roles
+### Administración
 
-- Crear usuarios con una contraseña temporal; el usuario debe cambiarla al ingresar.
-- Editar nombre y rol, o desactivar un usuario. Cambiar el rol o desactivar cierra sus sesiones abiertas.
-- Restablecer la contraseña, que vuelve a ser temporal.
-- Crear roles, marcar sus permisos en la matriz y eliminar roles sin usuarios. El rol Administrador siempre conserva
-  todos los permisos, y siempre debe quedar al menos un usuario activo que pueda administrar.
+Solo el administrador ve Configuración, Usuarios y roles, y Auditoría. El detalle está en el [manual del administrador](manual-administrador.md).
 
-### 6.3 Importar Excel
+## 5. Confirmar y reabrir
 
-Carga los datos históricos del libro de Excel. Se usa una sola vez por archivo.
+1. Revise que no queden errores.
+2. Pulse **Confirmar cierre**.
+3. Si hay inconsistencias, escriba la justificación.
+4. Confirme. El día queda bloqueado.
 
-1. Seleccione el archivo `.xlsx`. El aplicativo lo **analiza sin guardar nada** y muestra:
-   - las hojas reconocidas: cierre diario, control de tiempos, novedades, plantillas sin datos o no reconocidas;
-   - los días que se importarán y con qué estado: **Confirmado** si no tienen errores, **En proceso** si los tienen.
-     Los días con inconsistencias históricas pero sin errores se confirman con la justificación automática
-     «Inconsistencia histórica importada del Excel; no se modificó.»;
-   - los **conflictos**: el mismo día con valores distintos en dos hojas. Elija qué hoja usar o «Ninguna»;
-   - el reporte de validación con cada error y advertencia, su hoja y su celda.
-2. Puede desmarcar hojas para excluirlas; el análisis se repite.
-3. Los días que ya existen en el aplicativo **no se sobrescriben**.
-4. Pulse **Confirmar importación**. Cada día importado indica el archivo y las hojas de las que proviene.
+Para corregir un día confirmado, quien tenga permiso de reabrir usa **Reabrir jornada** y escribe el motivo. El administrador puede corregir un día confirmado sin reabrirlo; ese cambio queda en la auditoría.
 
-Reglas acordadas: los apartados sin fecha no se importan, y las novedades con errores tampoco. Si el mismo archivo ya
-se importó antes, el aplicativo lo advierte.
+Al final del día, **Historial de cambios** muestra quién cambió qué, cuándo, y el valor anterior y el nuevo.
 
-### 6.4 Auditoría
+## 6. Si un campo aparece bloqueado
 
-Consulta de todos los eventos: creación, modificación y eliminación con el valor anterior y el nuevo, confirmaciones,
-reaperturas, importaciones, descargas de reportes, ingresos e intentos fallidos, y cambios de contraseña y de
-permisos. Se puede filtrar por fechas, usuario, módulo y día operativo.
-
-## 7. Del Excel al aplicativo
-
-| Proceso en el Excel | Dónde se hace ahora |
-| --- | --- |
-| Diligenciar la columna del día en la hoja de actividades (OP.CORRALES) | Operación del día › Cierre diario |
-| Tabla «Comportamiento apartado corrales» | Operación del día › Apartado de corrales |
-| Hoja de control de tiempos por franja (CTO / TAP) | Operación del día › Control de tiempos |
-| Filas de paradas (mantenimiento, corrales, emergencia, beneficio, otros) | Operación del día › Paradas operativas |
-| Hoja «Seguimiento a pesaje básculas» (novedades) | Operación del día › Novedades de báscula |
-| Fórmulas de totales, velocidad, operatividad, cumplimiento y diferencias | Cálculo automático (Indicadores y cada sección) |
-| Columna TOTAL y totales mensuales | Reportes › Consolidado mensual, Indicadores e Historial › Mes |
-| Copiar la hoja del mes anterior y cambiar las fechas | No es necesario: cada fecha existe por sí sola |
-| Buscar un día o un mes anterior | Historial (día, mes, año o rango) |
-| Imprimir o enviar el libro | Reportes en Excel o PDF |
-| Proteger celdas o revisar quién cambió algo | Confirmación del cierre, permisos y auditoría |
-| Ajustar metas en las fórmulas | Administración › Configuración (con vigencia por fecha) |
-| Guardar copias del archivo | Respaldo automático diario de la base de datos (lo gestiona Sistemas) |
+Su rol no tiene permiso para ese cambio. Registrar permite llenar un dato vacío. Editar permite cambiar o borrar un dato que ya estaba guardado. Si no puede confirmar, descargar o administrar, pida el acceso al administrador.

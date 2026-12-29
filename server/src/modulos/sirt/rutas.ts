@@ -8,7 +8,7 @@ import { registrarAuditoria } from '../auditoria/repositorio';
 import { reporteAExcel } from '../reportes/excel';
 import { nombreArchivo, type Reporte } from '../reportes/modelo';
 import { reporteAPdf } from '../reportes/pdf';
-import { consultarCorralesSirt, consultarLotesPesajeSirt, consultarPermanenciaSirt } from './cliente';
+import { consultarCorralesSirt, consultarLotesPesajeSirt, consultarPesajesPuestoSirt, consultarPermanenciaSirt, consultarPuestosPesajePieSirt } from './cliente';
 
 export const rutasSirt = Router();
 
@@ -25,7 +25,15 @@ rutasSirt.get('/permanencia', ver, async (req, res) => {
 });
 
 rutasSirt.get('/lotes-pesaje', ver, async (req, res) => {
-  res.json(await consultarLotesPesajeSirt(validar(fechaSchema, req.query.fecha)));
+  const fecha = validar(fechaSchema, req.query.fecha);
+  const consulta = await consultarLotesPesajeSirt(fecha);
+  const [pesajes, puestosBascula] = await Promise.all([
+    consultarPesajesPuestoSirt(fecha),
+    consultarPuestosPesajePieSirt(),
+  ]);
+  consulta.pesajes = pesajes;
+  consulta.puestosBascula = puestosBascula;
+  res.json(consulta);
 });
 
 rutasSirt.get('/corrales/exportar', descargar, async (req, res) => {

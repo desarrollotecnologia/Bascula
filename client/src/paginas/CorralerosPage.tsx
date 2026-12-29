@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { LotePesajeSirt } from '@corrales/shared';
+import type { LotePesajeSirt, PesajePuestoSirt } from '@corrales/shared';
 import { useLotesPesajeSirt } from '../api/jornadas';
 import { Campo } from '../componentes/Campos';
 import { Kpi } from '../componentes/Kpi';
@@ -37,7 +37,7 @@ function TarjetaLote({ lote }: { lote: LotePesajeSirt }) {
       {lote.codigos.length === 0 ? (
         <p className="lote-pesaje__sin-codigo">SIRT todavía no asignó códigos a este lote.</p>
       ) : (
-        <div className="lote-pesaje__codigos">
+        <div className="lote-pesaje__codigos lote-pesaje__codigos--puesto">
           <p className="lote-pesaje__codigos-titulo">
             Códigos
             <span>{pesadosCodigos} pesados · {lote.codigos.length - pesadosCodigos} faltan</span>
@@ -47,6 +47,7 @@ function TarjetaLote({ lote }: { lote: LotePesajeSirt }) {
               <li key={c.codigo} className={c.disponible ? undefined : 'lote-pesaje__codigo--pesado'}>
                 <strong>{c.codigo}</strong>
                 <small>{c.disponible ? 'Por pesar' : `Pesado${c.sexo ? ` · ${c.sexo}` : ''}${c.peso !== null ? ` · ${entero(c.peso)} kg` : ''}`}</small>
+                {!c.disponible && c.puesto ? <small className="lote-pesaje__puesto">{c.puesto}</small> : null}
               </li>
             ))}
           </ul>
@@ -60,6 +61,7 @@ export function CorralerosPage() {
   const { fecha, cambiar } = useFechaTrabajo();
   const consulta = useLotesPesajeSirt(fecha);
   const [busqueda, setBusqueda] = useState('');
+  const [puestoAbierto, setPuestoAbierto] = useState<string | null>(null);
 
   const lotes = consulta.data?.lotes ?? [];
   const filtrados = useMemo(() => {
@@ -78,6 +80,41 @@ export function CorralerosPage() {
   const hembras = filtrados.reduce((s, l) => s + l.hembrasPorPesar, 0);
   const porPesar = filtrados.reduce((s, l) => s + Math.max(0, l.animales - l.pesados), 0);
   const resesSinCodigo = sinCodigo.reduce((s, l) => s + l.animales, 0);
+  const pesajes = useMemo(() => {
+    const q = busqueda.trim().toUpperCase();
+    const lista = consulta.data?.pesajes ?? [];
+    if (!q) return lista;
+    return lista.filter((p) =>
+      p.codigo.toUpperCase().includes(q)
+      || String(p.lote ?? '').includes(q)
+      || (p.puesto ?? '').toUpperCase().includes(q),
+    );
+  }, [consulta.data?.pesajes, busqueda]);
+
+  const puestos = useMemo(() => {
+    const mapa = new Map<string, PesajePuestoSirt[]>();
+    const q = busqueda.trim().toUpperCase();
+    const catalogo = consulta.data?.puestosBascula ?? [];
+    for (const nombrePuesto of catalogo) {
+      if (!q || nombrePuesto.toUpperCase().includes(q)) mapa.set(nombrePuesto, []);
+    }
+    for (const p of pesajes) {
+      const clave = p.puesto?.trim() || 'Sin puesto en SIRT';
+      const lista = mapa.get(clave);
+      if (lista) lista.push(p);
+      else mapa.set(clave, [p]);
+    }
+    const orden = new Map(catalogo.map((nombrePuesto, i) => [nombrePuesto, i]));
+    return [...mapa.entries()]
+      .map(([nombrePuesto, lista]) => ({
+        nombre: nombrePuesto,
+        pesajes: lista,
+        ultimo: lista.reduce((h, p) => (p.hora && (!h || p.hora > h) ? p.hora : h), null as string | null),
+      }))
+      .sort((a, b) => (orden.get(a.nombre) ?? 99) - (orden.get(b.nombre) ?? 99) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  }, [pesajes, busqueda, consulta.data?.puestosBascula]);
+
+  const detallePuesto = puestos.find((p) => p.nombre === puestoAbierto) ?? null;
 
   return (
     <div className="analisis">
@@ -88,7 +125,7 @@ export function CorralerosPage() {
         </div>
         <div className="pagina__acciones">
           <Campo etiqueta="Fecha" htmlFor="corraleros-fecha">
-            <input id="corraleros-fecha" type="date" className="entrada" value={fecha} onChange={(e) => e.target.value && cambiar(e.target.value)} />
+            <input id="corraleros-fecha" type="date" className="entrada" value={fecha} onChange={(e) => { if (e.target.value) { cambiar(e.target.value); setPuestoAbierto(null); } }} />
           </Campo>
           <button type="button" className="boton boton--secundario" onClick={() => void consulta.refetch()} disabled={consulta.isFetching}>
             {consulta.isFetching ? 'Actualizando…' : 'Actualizar'}
@@ -99,6 +136,7 @@ export function CorralerosPage() {
       <p className="ayuda-corrales">
         Lotes de ingreso de esta fecha que todavía tienen reses sin peso en pie. Los números grandes son los machos y las hembras que faltan por pesar.
         Abajo quedan los lotes a los que SIRT todavía no les asignó código. Cuando una res se pesa, su código queda marcado como pesado, con el sexo y el peso que registró SIRT.
+        Abajo, cada puesto de báscula muestra las reses que pesó en esta fecha.
         La lista se actualiza sola cada 10 segundos.
       </p>
 
@@ -134,7 +172,7 @@ export function CorralerosPage() {
                   className="entrada"
                   value={busqueda}
                   onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Lote, propietario o código"
+                  placeholder="Lote, propietario, código o puesto"
                 />
               </Campo>
             </div>
@@ -166,6 +204,70 @@ export function CorralerosPage() {
                 </section>
               </>
             )}
+          </section>
+
+          <section className="tarjeta">
+              <h2 className="seccion-titulo">Puesto de báscula <span className="contador">{pesajes.length}</span></h2>
+              <p className="ayuda-corrales">Cada tarjeta es un puesto. Pulse una para ver las reses que pesó en esta fecha.</p>
+              {puestos.length === 0 ? (
+                <p className="vacio">{busqueda.trim() ? 'Ningún pesaje coincide con la búsqueda.' : 'SIRT no registra pesajes en pie para esa fecha.'}</p>
+              ) : (
+                <>
+                  <div className="puestos-bascula">
+                    {puestos.map((puesto) => (
+                      <button
+                        key={puesto.nombre}
+                        type="button"
+                        className={`puesto-bascula ${puestoAbierto === puesto.nombre ? 'puesto-bascula--abierto' : ''}`}
+                        aria-expanded={puestoAbierto === puesto.nombre}
+                        onClick={() => setPuestoAbierto((actual) => (actual === puesto.nombre ? null : puesto.nombre))}
+                      >
+                        <span className="puesto-bascula__nombre">{puesto.nombre}</span>
+                        <strong>{entero(puesto.pesajes.length)}</strong>
+                        <span className="puesto-bascula__detalle">
+                          {puesto.pesajes.length === 0
+                            ? 'ninguna res pesada'
+                            : puesto.pesajes.length === 1
+                              ? 'res pesada'
+                              : 'reses pesadas'}
+                          {puesto.ultimo ? ` · último ${puesto.ultimo}` : ''}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                  {detallePuesto && (
+                    <div className="puesto-bascula__detalle-tabla">
+                      <h3 className="seccion-titulo">{detallePuesto.nombre} <span className="contador">{detallePuesto.pesajes.length}</span></h3>
+                      {detallePuesto.pesajes.length === 0 ? (
+                        <p className="vacio">{busqueda.trim() ? 'Ningún pesaje de este puesto coincide con la búsqueda.' : 'SIRT no registra pesajes en pie de este puesto en esta fecha.'}</p>
+                      ) : (
+                      <div className="tabla-contenedor">
+                        <table className="tabla tabla--tarjetas">
+                          <thead>
+                            <tr>
+                              <th>Código</th>
+                              <th>Lote</th>
+                              <th className="num">Peso</th>
+                              <th>Hora</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {detallePuesto.pesajes.map((p) => (
+                              <tr key={p.codigo}>
+                                <td data-etiqueta="Código" className="celda-principal">{p.codigo}</td>
+                                <td data-etiqueta="Lote">{p.lote ?? '—'}</td>
+                                <td data-etiqueta="Peso" className="num">{p.peso === null ? '—' : `${entero(p.peso)} kg`}</td>
+                                <td data-etiqueta="Hora">{p.hora ?? '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
           </section>
         </>
       )}

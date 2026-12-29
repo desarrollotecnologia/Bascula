@@ -114,6 +114,8 @@ export interface CodigoLotePesajeSirt {
   /** Sexo registrado en SIRT al pesar. Antes del pesaje viene vacío. */
   sexo: string | null;
   peso: number | null;
+  /** Puesto de báscula que registró el peso. */
+  puesto?: string | null;
 }
 
 /** Lote de ingreso de SIRT que todavía tiene reses sin peso en pie. */
@@ -131,10 +133,22 @@ export interface LotePesajeSirt {
   codigos: CodigoLotePesajeSirt[];
 }
 
+/** Pesaje en pie de la fecha, con el puesto de báscula. */
+export interface PesajePuestoSirt {
+  codigo: string;
+  lote: number | null;
+  peso: number | null;
+  hora: string | null;
+  puesto: string | null;
+}
+
 export interface ConsultaLotesPesajeSirt {
   fecha: string;
   consultadoEn: string;
   lotes: LotePesajeSirt[];
+  pesajes?: PesajePuestoSirt[];
+  /** Nombres de los puestos de pesaje en pie. */
+  puestosBascula?: string[];
 }
 
 export interface Jornada extends CierreDiario {

@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import type { AnimalCorralSirt, AnimalPermanenciaSirt, CodigoLotePesajeSirt, ConsultaCorralesSirt, ConsultaLotesPesajeSirt, ConsultaPermanenciaSirt, DatosSirtDia, LotePesajeSirt } from '@corrales/shared';
+import type { AnimalCorralSirt, AnimalPermanenciaSirt, CodigoLotePesajeSirt, ConsultaCorralesSirt, ConsultaLotesPesajeSirt, ConsultaPermanenciaSirt, DatosSirtDia, LotePesajeSirt, PesajePuestoSirt } from '@corrales/shared';
 import { config } from '../../config';
 import { HttpError } from '../../http/errores';
 
@@ -425,10 +425,21 @@ export async function consultarLotesPesajeSirt(fecha: string): Promise<ConsultaL
                          'codigo', iic.codigo,
                          'disponible', iic.disponible,
                          'sexo', pr.sexo,
-                         'peso', pr.peso_animal_pie
+                         'peso', pr.peso_animal_pie,
+                         'puesto', pesaje.puesto
                        ) ORDER BY iic.secuencia, iic.codigo)
                 FROM trazabilidad_proceso.informacion_ingreso_codigo iic
                 LEFT JOIN trazabilidad_proceso.producto pr ON pr.id = iic.codigo
+                LEFT JOIN LATERAL (
+                  SELECT NULLIF(TRIM(pt.nombre), '') AS puesto
+                  FROM trazabilidad_proceso.proceso_parte_producto_peso pp
+                  JOIN trazabilidad_proceso.puesto_trabajo pt ON pt.id = pp.id_puesto_trabajo
+                  WHERE pp.id_producto = iic.codigo
+                    AND pp.id_proceso = $2
+                    AND pp.id_puesto_trabajo = ANY($3::int[])
+                  ORDER BY pp.fecha_peso DESC, pp.hora_peso DESC
+                  LIMIT 1
+                ) pesaje ON true
                 WHERE iic.numero_informacion_ingreso = l.numero_informacion_ingreso
               ), '[]'::json) AS codigos
        FROM lotes l
@@ -437,7 +448,7 @@ export async function consultarLotesPesajeSirt(fecha: string): Promise<ConsultaL
        LEFT JOIN organizaciones.empresa e ON e.id = l.id_propietario
        WHERE COALESCE(p.pesados, 0) < l.animales
        ORDER BY l.hora_ingreso NULLS LAST, l.lote`,
-      [fecha],
+      [fecha, PROCESO_PESAJE, PUESTOS_PESAJE_PIE],
     );
     const lotes: LotePesajeSirt[] = rows.map((r) => ({
       lote: r.lote,
@@ -454,12 +465,73 @@ export async function consultarLotesPesajeSirt(fecha: string): Promise<ConsultaL
         disponible: c.disponible,
         sexo: c.sexo ?? null,
         peso: c.peso === null || c.peso === undefined ? null : Number(c.peso),
+        puesto: c.puesto?.trim() || null,
       })),
     }));
     return { fecha, consultadoEn: new Date().toISOString(), lotes };
   } catch (err) {
     if (err instanceof HttpError) throw err;
     throw new HttpError(503, 'SERVICIO_NO_DISPONIBLE', 'No se pudo consultar los lotes por pesar en SIRT. Verifique la conexión de red.');
+  }
+}
+
+/** Nombres de los puestos de pesaje en pie, en el orden Puesto De Pesaje 1, 2 y 3. */
+export async function consultarPuestosPesajePieSirt(): Promise<string[]> {
+  const db = obtenerPool();
+  try {
+    const { rows } = await db.query<{ id: number; nombre: string | null }>(
+      `SELECT id, NULLIF(TRIM(nombre), '') AS nombre
+       FROM trazabilidad_proceso.puesto_trabajo
+       WHERE id = ANY($1::int[])`,
+      [PUESTOS_PESAJE_PIE],
+    );
+    const porId = new Map(rows.map((r) => [r.id, r.nombre]));
+    return PUESTOS_PESAJE_PIE.map((id) => porId.get(id)?.trim() || `Puesto ${id}`);
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(503, 'SERVICIO_NO_DISPONIBLE', 'No se pudo consultar los puestos de báscula en SIRT. Verifique la conexión de red.');
+  }
+}
+
+/** Pesajes en pie de la fecha, con el puesto que registró cada peso. Un código queda con su último pesaje del día. */
+export async function consultarPesajesPuestoSirt(fecha: string): Promise<PesajePuestoSirt[]> {
+  const db = obtenerPool();
+  try {
+    const { rows } = await db.query<{
+      codigo: string;
+      lote: number | null;
+      peso: string | null;
+      hora: string | null;
+      puesto: string | null;
+    }>(
+      `SELECT DISTINCT ON (p.id_producto)
+              p.id_producto::text AS codigo,
+              iid.lote,
+              p.peso::text AS peso,
+              TO_CHAR(p.hora_peso::time, 'HH24:MI') AS hora,
+              NULLIF(TRIM(pt.nombre), '') AS puesto
+       FROM trazabilidad_proceso.proceso_parte_producto_peso p
+       JOIN trazabilidad_proceso.puesto_trabajo pt ON pt.id = p.id_puesto_trabajo
+       LEFT JOIN trazabilidad_proceso.informacion_ingreso_codigo iic ON iic.codigo = p.id_producto
+       LEFT JOIN trazabilidad_proceso.informacion_ingreso_detalle iid ON iid.numero_informacion_ingreso = iic.numero_informacion_ingreso
+       WHERE p.fecha_peso = $1::date
+         AND p.id_proceso = $2
+         AND p.id_puesto_trabajo = ANY($3::int[])
+       ORDER BY p.id_producto, p.hora_peso DESC`,
+      [fecha, PROCESO_PESAJE, PUESTOS_PESAJE_PIE],
+    );
+    return rows
+      .map((r) => ({
+        codigo: r.codigo,
+        lote: r.lote,
+        peso: r.peso === null ? null : Number(r.peso),
+        hora: r.hora,
+        puesto: r.puesto,
+      }))
+      .sort((a, b) => (b.hora ?? '').localeCompare(a.hora ?? '') || a.codigo.localeCompare(b.codigo));
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(503, 'SERVICIO_NO_DISPONIBLE', 'No se pudo consultar el puesto de báscula en SIRT. Verifique la conexión de red.');
   }
 }
 

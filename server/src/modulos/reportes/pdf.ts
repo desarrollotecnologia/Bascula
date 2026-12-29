@@ -1,10 +1,17 @@
 import PDFDocument from 'pdfkit';
 import { type Celda, type Columna, type Encabezado, fechaCorta, fechaHoraBogota, type Reporte, type Seccion, type TipoColumna } from './modelo';
 
-const VERDE = '#1f5f3f';
+const MARCA = '#9b1c23';
+const MARCA_OSCURA = '#74141a';
+const MARCA_SUAVE = '#fbeaea';
+const FILA_PAR = '#f7f5f5';
+const TINTA = '#1c2024';
+const TINTA_SUAVE = '#4a525a';
+const LINEA = '#e1e4e8';
 const MARGEN = 28;
-const FUENTE = 7;
-const RELLENO = 3;
+const ALTO_ENCABEZADO = 62;
+const FUENTE = 7.5;
+const RELLENO = 4;
 
 const numero = (n: number, decimales: number) =>
   new Intl.NumberFormat('es-CO', { minimumFractionDigits: decimales, maximumFractionDigits: decimales }).format(n);
@@ -33,31 +40,43 @@ export function textoCelda(c: Celda, tipoColumna: TipoColumna): { texto: string;
 }
 
 export function reporteAPdf(r: Reporte, e: Encabezado): Promise<Buffer> {
-  const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: MARGEN, bufferPages: true, info: { Title: r.titulo, Author: 'Colbeef' } });
+  const doc = new PDFDocument({
+    size: 'A4',
+    layout: 'landscape',
+    margins: { top: ALTO_ENCABEZADO + 10, bottom: 36, left: MARGEN, right: MARGEN },
+    bufferPages: true,
+    info: { Title: r.titulo, Author: 'Colbeef' },
+  });
   const partes: Buffer[] = [];
   doc.on('data', (b: Buffer) => partes.push(b));
   const fin = new Promise<Buffer>((ok) => doc.on('end', () => ok(Buffer.concat(partes))));
 
   const ancho = doc.page.width - MARGEN * 2;
-  const limite = () => doc.page.height - MARGEN - 18;
+  const limite = () => doc.page.height - 36;
 
   const encabezadoPagina = () => {
-    doc.font('Helvetica').fontSize(7).fillColor('#6b7280').text('COLBEEF · CONTROL OPERATIVO DE BÁSCULA Y CORRALES', MARGEN, MARGEN, { width: ancho });
-    doc.font('Helvetica-Bold').fontSize(13).fillColor(VERDE).text(seguro(r.titulo.toUpperCase()), MARGEN, doc.y + 1, { width: ancho });
-    doc.font('Helvetica').fontSize(8).fillColor('#374151').text(`Periodo: ${r.periodo}`, MARGEN, doc.y + 1, { width: ancho });
-    const y = doc.y + 4;
-    doc.moveTo(MARGEN, y).lineTo(MARGEN + ancho, y).lineWidth(0.8).strokeColor(VERDE).stroke();
-    doc.y = y + 6;
+    doc.save();
+    doc.rect(0, 0, doc.page.width, ALTO_ENCABEZADO).fill(MARCA);
+    doc.rect(0, ALTO_ENCABEZADO, doc.page.width, 4).fill(MARCA_OSCURA);
+    doc.fillColor('#ffffff').font('Helvetica').fontSize(8).text('COLBEEF', MARGEN, 12, { width: ancho, lineBreak: false });
+    doc.font('Helvetica-Bold').fontSize(14).text(seguro(r.titulo), MARGEN, 26, { width: ancho * 0.68, lineBreak: false });
+    doc.font('Helvetica').fontSize(8).fillColor('#f6d5d7').text('Control Operativo de Báscula y Corrales', MARGEN, 44, { width: ancho * 0.55, lineBreak: false });
+    doc.fillColor('#ffffff').font('Helvetica').fontSize(8).text(seguro(`Periodo: ${r.periodo}`), MARGEN + ancho * 0.55, 44, { width: ancho * 0.45, align: 'right', lineBreak: false });
+    doc.restore();
+    doc.x = MARGEN;
+    doc.y = ALTO_ENCABEZADO + 14;
   };
   doc.on('pageAdded', encabezadoPagina);
   encabezadoPagina();
 
   for (const aviso of r.avisos) {
-    doc.font('Helvetica').fontSize(7.5);
-    const h = doc.heightOfString(seguro(aviso), { width: ancho - 10 }) + 6;
-    doc.rect(MARGEN, doc.y, ancho, h).fill('#fef3c7');
-    doc.fillColor('#92400e').text(`Aviso: ${seguro(aviso)}`, MARGEN + 5, doc.y + 3, { width: ancho - 10 });
-    doc.y += 4;
+    doc.font('Helvetica').fontSize(8);
+    const h = doc.heightOfString(seguro(aviso), { width: ancho - 16 }) + 8;
+    const y = doc.y;
+    doc.rect(MARGEN, y, ancho, h).fill('#fff4e0');
+    doc.rect(MARGEN, y, 3, h).fill('#a35d00');
+    doc.fillColor('#a35d00').text(seguro(aviso), MARGEN + 10, y + 4, { width: ancho - 16 });
+    doc.y = y + h + 6;
   }
 
   for (const s of r.secciones) dibujarSeccion(doc, s, ancho, limite);
@@ -65,10 +84,10 @@ export function reporteAPdf(r: Reporte, e: Encabezado): Promise<Buffer> {
   const paginas = doc.bufferedPageRange();
   for (let i = 0; i < paginas.count; i++) {
     doc.switchToPage(i);
-    // Sin margen inferior temporal: escribir en el pie no debe crear páginas nuevas.
     doc.page.margins.bottom = 0;
-    const y = doc.page.height - MARGEN - 8;
-    doc.font('Helvetica').fontSize(6.5).fillColor('#6b7280');
+    const y = doc.page.height - 24;
+    doc.moveTo(MARGEN, y - 6).lineTo(MARGEN + ancho, y - 6).lineWidth(0.6).strokeColor(LINEA).stroke();
+    doc.font('Helvetica').fontSize(7).fillColor(TINTA_SUAVE);
     doc.text(seguro(`Generado por ${e.generadoPor} el ${fechaHoraBogota(e.generadoEn)}`), MARGEN, y, { width: ancho / 2, lineBreak: false });
     doc.text(`Página ${i + 1} de ${paginas.count}`, MARGEN + ancho / 2, y, { width: ancho / 2, align: 'right', lineBreak: false });
   }
@@ -76,22 +95,32 @@ export function reporteAPdf(r: Reporte, e: Encabezado): Promise<Buffer> {
   return fin;
 }
 
-function anchosColumnas(doc: PDFKit.PDFDocument, s: Seccion): number[] {
+function anchosColumnas(doc: PDFKit.PDFDocument, s: Seccion, disponible: number): { anchos: number[]; pisos: number[] } {
   doc.font('Helvetica').fontSize(FUENTE);
-  return s.columnas.map((c, i) => {
-    const palabras = c.titulo.split(/\s+/).map((p) => doc.font('Helvetica-Bold').widthOfString(seguro(p)));
+  const medidas = s.columnas.map((c, i) => {
+    doc.font('Helvetica-Bold');
+    const palabras = c.titulo.split(/\s+/).map((p) => doc.widthOfString(seguro(p)));
+    const tituloCompleto = doc.widthOfString(seguro(c.titulo));
     doc.font('Helvetica');
     let contenido = 0;
     for (const f of [...s.filas.slice(0, 400), ...(s.totales ? [s.totales] : [])]) {
-      contenido = Math.max(contenido, doc.widthOfString(textoCelda(f[i] ?? null, c.tipo).texto));
+      const texto = textoCelda(f[i] ?? null, c.tipo).texto;
+      if (s.totales && f === s.totales) doc.font('Helvetica-Bold');
+      contenido = Math.max(contenido, doc.widthOfString(texto));
+      doc.font('Helvetica');
     }
-    const minimo = Math.max(...palabras, 18);
-    const maximo = c.tipo === 'texto' ? 190 : 80;
-    return Math.min(Math.max(minimo, contenido), maximo) + RELLENO * 2;
+    const palabra = Math.max(...palabras, 18);
+    const maximo = c.tipo === 'texto' ? 210 : Math.max(92, contenido);
+    const base = Math.min(Math.max(palabra, contenido), maximo) + RELLENO * 2;
+    const amplio = Math.min(Math.max(base, Math.min(tituloCompleto, c.tipo === 'texto' ? 160 : 86) + RELLENO * 2), maximo + RELLENO * 2);
+    const piso = Math.min(Math.max(contenido, c.tipo === 'texto' ? 28 : contenido), maximo) + RELLENO * 2;
+    return { base, amplio, piso };
   });
+  const sumaAmplia = medidas.reduce((a, m) => a + m.amplio, 0);
+  const elegidas = sumaAmplia <= disponible ? medidas.map((m) => m.amplio) : medidas.map((m) => m.base);
+  return { anchos: elegidas, pisos: medidas.map((m) => m.piso) };
 }
 
-/** Divide las columnas en bloques que caben en el ancho de página, repitiendo las columnas fijas. */
 function bloques(anchos: number[], fijas: number, disponible: number): number[][] {
   const total = anchos.reduce((a, b) => a + b, 0);
   if (total <= disponible || fijas === 0) return [anchos.map((_, i) => i)];
@@ -112,30 +141,43 @@ function bloques(anchos: number[], fijas: number, disponible: number): number[][
   return resultado;
 }
 
-/** Ajusta los anchos al espacio disponible: primero se estrechan las columnas de texto (que ajustan línea). */
-function ajustar(anchos: number[], columnas: Columna[], disponible: number): number[] {
+function ajustar(anchos: number[], columnas: Columna[], disponible: number, pisos: number[]): number[] {
   const total = anchos.reduce((a, b) => a + b, 0);
   if (total <= disponible) {
+    const textoLargo = columnas.some((c, i) => c.tipo === 'texto' && anchos[i]! > 140);
     const extra = (disponible - total) / anchos.length;
-    return total > disponible * 0.6 ? anchos.map((a) => a + extra) : anchos;
+    return anchos.length >= 4 || total > disponible * 0.42 || textoLargo ? anchos.map((a) => a + extra) : anchos;
   }
-  const texto = anchos.reduce((a, w, i) => a + (columnas[i]!.tipo === 'texto' ? w : 0), 0);
-  const exceso = total - disponible;
-  if (texto > exceso + 40) {
-    const factor = (texto - exceso) / texto;
-    return anchos.map((w, i) => (columnas[i]!.tipo === 'texto' ? w * factor : w));
+  let actuales = [...anchos];
+  let exceso = total - disponible;
+  const holguraTexto = actuales.reduce((a, w, i) => a + (columnas[i]!.tipo === 'texto' ? Math.max(0, w - pisos[i]!) : 0), 0);
+  if (holguraTexto > 0) {
+    const recorte = Math.min(exceso, holguraTexto);
+    actuales = actuales.map((w, i) => {
+      if (columnas[i]!.tipo !== 'texto') return w;
+      const libre = Math.max(0, w - pisos[i]!);
+      return w - recorte * (libre / holguraTexto);
+    });
+    exceso = actuales.reduce((a, b) => a + b, 0) - disponible;
   }
-  return anchos.map((w) => (w * disponible) / total);
+  if (exceso <= 0.5) return actuales;
+  const holgura = actuales.reduce((a, w, i) => a + Math.max(0, w - pisos[i]!), 0);
+  if (holgura >= exceso) {
+    return actuales.map((w, i) => w - exceso * (Math.max(0, w - pisos[i]!) / holgura));
+  }
+  const suma = actuales.reduce((a, b) => a + b, 0);
+  return actuales.map((w) => (w * disponible) / suma);
 }
 
 function dibujarSeccion(doc: PDFKit.PDFDocument, s: Seccion, ancho: number, limite: () => number) {
-  const anchosBase = anchosColumnas(doc, s);
+  const { anchos: anchosBase, pisos: pisosBase } = anchosColumnas(doc, s, ancho);
   for (const [n, indices] of bloques(anchosBase, s.columnasFijas ?? 0, ancho).entries()) {
     const columnas = indices.map((i) => s.columnas[i]!);
     const anchos = ajustar(
       indices.map((i) => anchosBase[i]!),
       columnas,
       ancho,
+      indices.map((i) => pisosBase[i]!),
     );
     const filas = s.filas.map((f) => indices.map((i) => f[i] ?? null));
     const totales = s.totales ? indices.map((i) => s.totales![i] ?? null) : undefined;
@@ -146,14 +188,16 @@ function dibujarSeccion(doc: PDFKit.PDFDocument, s: Seccion, ancho: number, limi
       return Math.max(...columnas.map((c, i) => doc.heightOfString(seguro(c.titulo), { width: anchos[i]! - RELLENO * 2 }))) + RELLENO * 2;
     };
     const dibujarTitulo = (t: string) => {
-      doc.font('Helvetica-Bold').fontSize(9).fillColor(VERDE).text(seguro(t), doc.page.margins.left, doc.y + 6, { width: ancho });
-      doc.y += 2;
+      const y = doc.y + 8;
+      doc.rect(doc.page.margins.left, y, 3, 12).fill(MARCA);
+      doc.font('Helvetica-Bold').fontSize(9.5).fillColor(MARCA).text(seguro(t), doc.page.margins.left + 8, y, { width: ancho - 8 });
+      doc.y = y + 16;
     };
     const dibujarCabecera = () => {
       const h = alturaCabecera();
       let x = doc.page.margins.left;
       const y = doc.y;
-      doc.rect(x, y, anchos.reduce((a, b) => a + b, 0), h).fill(VERDE);
+      doc.rect(x, y, anchos.reduce((a, b) => a + b, 0), h).fill(MARCA);
       doc.font('Helvetica-Bold').fontSize(FUENTE).fillColor('#ffffff');
       columnas.forEach((c, i) => {
         doc.text(seguro(c.titulo), x + RELLENO, y + RELLENO, { width: anchos[i]! - RELLENO * 2, align: 'center' });
@@ -167,35 +211,37 @@ function dibujarSeccion(doc: PDFKit.PDFDocument, s: Seccion, ancho: number, limi
       const h = Math.max(...textos.map((t, i) => doc.heightOfString(t.texto, { width: anchos[i]! - RELLENO * 2 }))) + RELLENO * 2;
       if (doc.y + h > limite()) {
         doc.addPage();
-        dibujarTitulo(`${titulo} (continuación)`);
+        dibujarTitulo(titulo.endsWith('(continuación)') ? titulo : `${titulo} (continuación)`);
         dibujarCabecera();
         doc.font(estilo === 'total' ? 'Helvetica-Bold' : 'Helvetica').fontSize(FUENTE);
       }
       const y = doc.y;
       const totalAncho = anchos.reduce((a, b) => a + b, 0);
-      if (estilo !== 'normal') doc.rect(doc.page.margins.left, y, totalAncho, h).fill(estilo === 'total' ? '#e8f1ec' : '#f5f6f7');
+      if (estilo === 'total') doc.rect(doc.page.margins.left, y, totalAncho, h).fill(MARCA_SUAVE);
+      else if (estilo === 'par') doc.rect(doc.page.margins.left, y, totalAncho, h).fill(FILA_PAR);
+      if (estilo === 'total') doc.rect(doc.page.margins.left, y, totalAncho, 1.2).fill(MARCA);
       let x = doc.page.margins.left;
-      doc.fillColor('#111827');
+      doc.fillColor(estilo === 'total' ? MARCA_OSCURA : TINTA);
       textos.forEach((t, i) => {
         doc.text(t.texto, x + RELLENO, y + RELLENO, { width: anchos[i]! - RELLENO * 2, align: t.texto === '—' ? 'center' : t.numerico ? 'right' : 'left' });
         x += anchos[i]!;
       });
-      doc.moveTo(doc.page.margins.left, y + h).lineTo(doc.page.margins.left + totalAncho, y + h).lineWidth(0.3).strokeColor('#d1d5db').stroke();
+      doc.moveTo(doc.page.margins.left, y + h).lineTo(doc.page.margins.left + totalAncho, y + h).lineWidth(0.4).strokeColor(LINEA).stroke();
       doc.y = y + h;
     };
 
-    if (doc.y + 50 > limite()) doc.addPage();
+    if (doc.y + 56 > limite()) doc.addPage();
     dibujarTitulo(titulo);
     dibujarCabecera();
     if (!filas.length) {
-      doc.font('Helvetica-Oblique').fontSize(FUENTE).fillColor('#6b7280').text('Sin registros en el periodo.', doc.page.margins.left + RELLENO, doc.y + RELLENO);
-      doc.y += 4;
+      doc.font('Helvetica-Oblique').fontSize(FUENTE).fillColor(TINTA_SUAVE).text('Sin registros en el periodo.', doc.page.margins.left + RELLENO, doc.y + 4);
+      doc.y += 8;
     }
     filas.forEach((f, i) => dibujarFila(f, i % 2 ? 'par' : 'normal'));
     if (totales && filas.length) dibujarFila(totales, 'total');
     if (s.nota && n === 0) {
-      doc.font('Helvetica-Oblique').fontSize(6.5).fillColor('#6b7280').text(seguro(s.nota), doc.page.margins.left, doc.y + 2, { width: ancho });
+      doc.font('Helvetica-Oblique').fontSize(7).fillColor(TINTA_SUAVE).text(seguro(s.nota), doc.page.margins.left, doc.y + 3, { width: ancho });
     }
-    doc.y += 4;
+    doc.y += 6;
   }
 }
